@@ -25,7 +25,6 @@ use App\Modules\Payment\Contracts\PaymentProcessor;
 use App\Modules\Payment\Enums\GatewayCallbackStatus;
 use App\Modules\Payment\Enums\PaymentPurpose;
 use App\Modules\Payment\Enums\RefundStatus;
-use App\Modules\Payment\Gateways\HmacSignatureVerifier;
 use App\Modules\Pricing\Contracts\PriceListDirectory;
 use App\Modules\Pricing\Models\PriceList;
 use App\Modules\Product\Contracts\ProductCatalog;
@@ -38,10 +37,12 @@ use App\Shared\Audit\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Feature\PaymentGateway\PaymentGatewayFakes;
 use Tests\TestCase;
 
 class SalesOrderPaymentCreditTest extends TestCase
 {
+    use PaymentGatewayFakes;
     use RefreshDatabase;
 
     protected bool $seed = true;
@@ -239,9 +240,8 @@ class SalesOrderPaymentCreditTest extends TestCase
 
     public function test_gateway_callback_security_duplicate_protection_and_late_refund(): void
     {
-        config()->set('services.momo.partner_code', 'MOMO_TEST');
-        config()->set('services.momo.secret_key', 'test-secret-key-123');
-        config()->set('services.momo.endpoint', 'https://test-payment.momo.vn/pay');
+        $this->configureMomo();
+        $this->fakeMomoCreate();
 
         ['admin' => $admin, 'unitId' => $unitId] = $this->seedSellableProductWithStock('SP-GW-01', 10, 60000, 40000);
 
@@ -255,8 +255,6 @@ class SalesOrderPaymentCreditTest extends TestCase
         $payments = app(PaymentProcessor::class);
         /** @var GatewayCallbackHandler $callbacks */
         $callbacks = app(GatewayCallbackHandler::class);
-        /** @var HmacSignatureVerifier $signer */
-        $signer = app(HmacSignatureVerifier::class);
 
         $order = $sales->placeOnlineOrder(new PlaceSaleRequest(
             channel: OrderChannel::ONLINE,
@@ -280,27 +278,19 @@ class SalesOrderPaymentCreditTest extends TestCase
         $merchantRef = $orderPayments[0]->gatewayTransaction?->merchantRef;
         $this->assertNotNull($merchantRef);
 
-        $payload = [
-            'orderId' => $merchantRef,
-            'transId' => 'MOMO-TX-888',
-            'amount' => 120000,
-            'resultCode' => 0,
-            'message' => 'Success',
-        ];
-
         // Invalid signature must be rejected
-        $badResult = $callbacks->handle('MOMO', $payload, 'invalid-signature');
+        $badResult = $callbacks->handle('MOMO', $this->momoIpn($merchantRef, 120000, 0, [], 'wrong-secret'));
         $this->assertSame(GatewayCallbackStatus::REJECTED, $badResult->status);
         $this->assertFalse($badResult->acknowledged);
 
         // Valid signature succeeds
-        $validSig = $signer->sign($payload, 'test-secret-key-123');
-        $okResult = $callbacks->handle('MOMO', $payload, $validSig);
+        $payload = $this->momoIpn($merchantRef, 120000);
+        $okResult = $callbacks->handle('MOMO', $payload);
         $this->assertSame(GatewayCallbackStatus::PROCESSED, $okResult->status);
         $this->assertTrue($okResult->acknowledged);
 
         // Duplicate identical callback is acknowledged without double-paying
-        $dupResult = $callbacks->handle('MOMO', $payload, $validSig);
+        $dupResult = $callbacks->handle('MOMO', $payload);
         $this->assertSame(GatewayCallbackStatus::DUPLICATE, $dupResult->status);
         $this->assertTrue($dupResult->acknowledged);
 

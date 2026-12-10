@@ -10,6 +10,8 @@ use App\Modules\Customer\Contracts\CustomerAddressBook;
 use App\Modules\Customer\Contracts\CustomerDirectory;
 use App\Modules\Order\Enums\FulfilmentType;
 use App\Modules\Order\Enums\OrderChannel;
+use App\Modules\Payment\Contracts\BankTransferInstructions;
+use App\Modules\Payment\Contracts\PaymentProcessor;
 use App\Modules\Promotion\Contracts\PromotionDirectory;
 use App\Modules\Promotion\DTOs\PromotionLineInput;
 use App\Modules\Sales\Contracts\SaleCheckout;
@@ -32,6 +34,8 @@ final class CheckoutController extends Controller
         private readonly PromotionDirectory $promotions,
         private readonly SaleCheckout $sales,
         private readonly SettingReader $settings,
+        private readonly BankTransferInstructions $bankTransfer,
+        private readonly PaymentProcessor $payments,
     ) {}
 
     public function index(Request $request): View|RedirectResponse
@@ -58,6 +62,8 @@ final class CheckoutController extends Controller
             'addresses' => $this->addresses->listByCustomer($customerId),
             'shippingFee' => $shippingFee,
             'activePromotions' => $this->promotions->listActive(),
+            'bankTransferAvailable' => $this->bankTransfer->isAvailable(),
+            'gatewayCodes' => $this->payments->availableGatewayCodes(),
         ]);
     }
 
@@ -83,6 +89,10 @@ final class CheckoutController extends Controller
 
         if ($data['payment_method_code'] === 'CREDIT' && ! $customer->creditEnabled) {
             throw new BusinessException('Tài khoản của bạn chưa được cấp phép mua hàng ghi nợ.', 'checkout.credit_not_allowed');
+        }
+
+        if ($data['payment_method_code'] === 'BANK_TRANSFER' && ! $this->bankTransfer->isAvailable()) {
+            throw new BusinessException('Cửa hàng chưa mở thanh toán chuyển khoản. Vui lòng chọn phương thức khác.', 'checkout.bank_transfer_unavailable');
         }
 
         $cart = $this->carts->getCart($customerId, $request->session()->getId());

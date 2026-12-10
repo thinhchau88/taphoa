@@ -58,6 +58,7 @@ return [
             'label' => 'Tài chính',
             'items' => [
                 ['label' => 'Thanh toán', 'icon' => 'ti ti-cash', 'route' => 'admin.payments.index', 'permission' => 'payment.view'],
+                ['label' => 'Chuyển khoản ngân hàng', 'icon' => 'ti ti-building-bank', 'route' => 'admin.bank-transactions.index', 'permission' => 'payment.view'],
                 ['label' => 'Công nợ khách hàng', 'icon' => 'ti ti-receipt-2', 'route' => 'admin.credit.index', 'permission' => 'credit.view'],
                 ['label' => 'Báo cáo', 'icon' => 'ti ti-chart-bar', 'route' => 'admin.reports.index', 'permission' => 'report.view'],
             ],
@@ -65,6 +66,7 @@ return [
         [
             'label' => 'Nội dung & hệ thống',
             'items' => [
+                ['label' => 'Nhật ký thông báo', 'icon' => 'ti ti-bell', 'route' => 'admin.notifications.index', 'permission' => 'notification.view'],
                 ['label' => 'Slider & banner', 'icon' => 'ti ti-photo', 'route' => 'admin.sliders.index', 'permission' => 'slider.view'],
                 ['label' => 'Nhân viên', 'icon' => 'ti ti-user-shield', 'route' => 'admin.admins.index', 'permission' => 'admin.view'],
                 ['label' => 'Vai trò & phân quyền', 'icon' => 'ti ti-shield-lock', 'route' => 'admin.roles.index', 'permission' => 'role.view'],

@@ -29,6 +29,24 @@ final class GatewayRegistry
         $this->gateways[strtoupper($gateway->code())] = $gateway;
     }
 
+    /**
+     * @return list<string>
+     */
+    public function codes(): array
+    {
+        return array_keys($this->gateways);
+    }
+
+    /**
+     * Codes of gateways that have credentials configured and can take payments now.
+     *
+     * @return list<string>
+     */
+    public function availableCodes(): array
+    {
+        return array_keys(array_filter($this->gateways, fn (PaymentGateway $g): bool => $g->isConfigured()));
+    }
+
     public function resolve(string $code): PaymentGateway
     {
         $key = strtoupper($code);

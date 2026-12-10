@@ -2,13 +2,13 @@
 
 Grocery E-commerce & POS Management System
 
-_Last updated: 2026-12-10_
+_Last updated: 2026-12-11_
 
 ## Current phase
 
-**Phase 10 — Admin management, dashboard & reporting: complete, awaiting review and approval.**
+**Phase 11 — External integrations & notifications: complete, awaiting review and approval.**
 
-Admin navigation reorganised (RBAC-filtered); customer, order, price-list and settings management completed; promotions (percent/fixed, order/product/category scope, customer groups, minimum order, period, usage limits, stacking rules); slider, banner and featured-content management; dashboard with date filters and charts; ten financial and six inventory reports; permission-checked, audited CSV export. No external payment or notification integration was added, by instruction.
+Email and Zalo ZNS notifications with logs, retry and duplicate protection; real MoMo and ZaloPay gateway implementations (signed requests, callback verification, status query, expiry); bank-transfer reconciliation with manual verification; hardened webhook; queue and scheduler configuration. **None of the provider integrations has been run against a real sandbox or production account** (no credentials exist): all tests use mocked HTTP and mail. See "Phase 11 limitations".
 
 ## Completed phases
 
@@ -23,17 +23,27 @@ Admin navigation reorganised (RBAC-filtered); customer, order, price-list and se
 | 7 | Sales, order, payment and credit core | Approved | 2026-12-08 | Shared `Sales` (`SaleQuoteService`, `PlaceOnlineOrderAction`, `PlacePosOrderAction`, `OrderWorkflowCoordinator`), `Order` (`orders`, `order_items`, `order_item_allocations`, `order_status_histories`), `Payment` (`payment_methods`, `payments`, `payment_gateway_transactions`, `payment_gateway_callbacks`, `refunds`, `MomoGateway`, `ZaloPayGateway`, IPN webhook), `Credit` (`customer_credit_accounts`, `customer_debts`, `credit_transactions`, `credit_allocations`), `PaymentMethodSeeder`, Admin foundation UI (`/admin/orders`, `/admin/payments`, `/admin/credit`), `sales-architecture.md`, `order-management.md`, `payment-management.md`, `credit-management.md`, `order-state-machine.md`, `financial-workflows.md` |
 | 8 | POS system implementation | Approved | 2026-12-09 | `POS` module (`PosCatalogService`, `PosCustomerService`, `PosCartService`, `PosCheckoutService`, `PosOrderHistoryService`, `PosController`, `PosOrderController`, `Routes/pos.php`), AJAX POS terminal (`/pos`), printable `@media print` receipt (`/pos/orders/{id}/receipt`), POS order history & cancellation (`/pos/orders`), `pos.discount` permission, `pos-management.md` |
 | 9 | Customer e-commerce website | Approved | 2026-12-09 | `Cart` (`carts`, `cart_items`, `CartService`), `Slider` (`sliders`, `SliderService`), `Promotion` (`promotions`, `PromotionService`), `CustomerAddress` (`customer_addresses`, `CustomerAddressService`), `StorefrontSeeder`, Storefront Homepage, Catalog, Product Detail, Persistent Cart + Login Merge, Online Checkout, Customer Account & Orders, Order Tracking, `frontend-implementation.md`, `checkout-workflow.md`, `seo.md` |
-| 10 | Admin management, dashboard & reporting | Done, pending approval | 2026-12-10 | `Report` module (`DashboardMetrics`, `ReportCatalog`, 16 reports, CSV export), promotions engine and admin (`promotion_targets`, `promotion_customer_groups`, `promotion_usages`), `Slider` module extended (`banners`, featured content), customer/order/price-list/settings admin completion, new permissions, `AdminRouteGuardTest`, `admin-management.md`, `dashboard.md`, `reporting.md`, `promotion-management.md` |
+| 10 | Admin management, dashboard & reporting | Approved | 2026-12-10 | `Report` module (`DashboardMetrics`, `ReportCatalog`, 16 reports, CSV export), promotions engine and admin (`promotion_targets`, `promotion_customer_groups`, `promotion_usages`), `Slider` module extended (`banners`, featured content), customer/order/price-list/settings admin completion, new permissions, `AdminRouteGuardTest`, `admin-management.md`, `dashboard.md`, `reporting.md`, `promotion-management.md` |
+| 11 | External integrations & notifications | Done, pending approval | 2026-12-11 | `Notification` module (`notification_logs`, email + Zalo ZNS channels, queued jobs, admin log), real `MomoGateway`/`ZaloPayGateway`, `GatewayCallbackService` as single settlement path, `payments:*` and `notifications:*` commands, bank transfer (`bank_transactions`, CSV import, matching suggestions, confirm/reject), scheduler in `routes/console.php`, `email-integration.md`, `zalo-integration.md`, `momo-integration.md`, `zalopay-integration.md`, `bank-transfer.md`, `queue-and-scheduler.md` |
 
 ## Pending phases
 
-Phases 11–12. Their content is defined by the phase prompts, which have not been provided yet.
+Phase 12. Its content is defined by the phase prompts, which have not been provided yet.
 
-## Phase 10 in numbers
+## Phase 11 in numbers
 
-- 28 migrations total (3 framework + 66 business tables out of 82 designed; the remaining tables are notifications, returns, shifts and similar).
-- 145 automated tests, 1,468 assertions, all passing; Pint clean; Larastan clean.
-- New permissions: `promotion.manage`, `report.export`, `report.financial`, `slider.manage`, `setting.manage` (Manager and Accountant top-ups are applied to already-seeded databases).
+- 30 migrations (3 framework + 68 business tables; `bank_transactions` is new beyond the 82 designed).
+- 193 automated tests, 1,650 assertions, all passing; Pint clean; Larastan clean.
+- New permissions: `payment.confirm_transfer`, `notification.view`, `notification.manage`.
+
+## Phase 11 limitations (read before going live)
+
+1. **Not verified against real providers.** The documentation sites of MoMo (TLS certificate error) and Zalo (client-rendered pages) could not be read in the build environment. ZaloPay was checked against its official docs. MoMo signature field order, MoMo `resultCode` table and acknowledgement format, Zalo ZNS endpoint/body, Zalo error codes and OAuth token refresh are **UNVERIFIED** (marked in each integration document). The ZNS `template_data` parameter names in `config/notification.php` are placeholders and must match the approved template.
+2. Required before production: MoMo and ZaloPay merchant accounts, one successful sandbox transaction per gateway (checks the signatures), a verified Zalo OA with approved ZNS templates and a refresh token, SMTP, a worker and the cron entry.
+3. A gateway payment that FAILS (not expires) leaves its order unpaid and holding stock; only pending payments expire. A sweep of such orders is not built.
+4. No automatic bank feed (SePay/Casso/bank API): reconciliation is CSV or manual entry only; every transfer needs a human confirmation.
+5. Not scheduled because the commands do not exist: guest-cart purge, idempotency-key and login-log purge, report summaries, reconciliation.
+6. Gateways are hidden on checkout until configured, so with no credentials only COD, bank transfer and credit are offered.
 
 ## Decisions made in Phase 10, for confirmation
 
@@ -117,7 +127,7 @@ To settle before the authentication phase:
 
 ## Next phase prerequisites
 
-1. Review and approval of Phase 10.
+1. Review and approval of Phase 11 (the operator checklist is in `docs/queue-and-scheduler.md` §3).
 2. If the next phase is authentication: answer D-03 (phone as the login identifier, guest checkout) and the question about customers without email.
 3. Store name and logo, if available.
 4. Recommended: install MySQL 8 and update Composer.

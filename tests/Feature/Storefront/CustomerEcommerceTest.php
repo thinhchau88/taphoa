@@ -19,10 +19,12 @@ use App\Modules\Product\Contracts\ProductCatalog;
 use App\Modules\Supplier\Contracts\SupplierDirectory;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Feature\PaymentGateway\PaymentGatewayFakes;
 use Tests\TestCase;
 
 class CustomerEcommerceTest extends TestCase
 {
+    use PaymentGatewayFakes;
     use RefreshDatabase;
 
     protected bool $seed = true;
@@ -148,9 +150,8 @@ class CustomerEcommerceTest extends TestCase
 
     public function test_guest_cart_login_merge_checkout_gateway_account_and_tracking(): void
     {
-        config()->set('services.momo.partner_code', 'MOMO_TEST');
-        config()->set('services.momo.secret_key', 'test-secret-123');
-        config()->set('services.momo.endpoint', 'https://test.momo.vn/pay');
+        $this->configureMomo();
+        $this->fakeMomoCreate();
 
         ['unitId' => $unitId] = $this->seedStorefrontProduct();
 

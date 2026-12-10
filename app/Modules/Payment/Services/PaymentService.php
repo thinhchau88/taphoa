@@ -235,6 +235,11 @@ final class PaymentService implements PaymentProcessor
         return $this->toPaymentData($payment);
     }
 
+    public function availableGatewayCodes(): array
+    {
+        return $this->gateways->availableCodes();
+    }
+
     public function recordDebtRepaymentPayment(
         int $customerId,
         string $methodCode,

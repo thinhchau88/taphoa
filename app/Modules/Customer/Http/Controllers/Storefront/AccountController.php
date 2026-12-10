@@ -11,8 +11,11 @@ use App\Modules\Customer\Contracts\CustomerDirectory;
 use App\Modules\Customer\Http\Requests\ChangeCustomerPasswordRequest;
 use App\Modules\Customer\Http\Requests\UpdateCustomerProfileRequest;
 use App\Modules\Order\Contracts\OrderDirectory;
+use App\Modules\Order\DTOs\OrderData;
 use App\Modules\Order\Enums\OrderStatus;
+use App\Modules\Payment\Contracts\BankTransferInstructions;
 use App\Modules\Payment\Contracts\PaymentProcessor;
+use App\Modules\Payment\DTOs\BankTransferInfo;
 use App\Modules\Sales\Contracts\SaleCheckout;
 use App\Shared\Audit\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
@@ -30,6 +33,7 @@ final class AccountController extends Controller
         private readonly OrderDirectory $orders,
         private readonly PaymentProcessor $payments,
         private readonly SaleCheckout $sales,
+        private readonly BankTransferInstructions $bankTransfer,
     ) {}
 
     public function index(): View
@@ -120,7 +124,18 @@ final class AccountController extends Controller
             'customer' => $customer,
             'order' => $order,
             'orderPayments' => $this->payments->listPayments(['order_id' => $order->id]),
+            'bankTransfer' => $this->bankTransferFor($order),
         ]);
+    }
+
+    private function bankTransferFor(OrderData $order): ?BankTransferInfo
+    {
+        $due = bcsub($order->grandTotal, $order->paidAmount, 2);
+        if ($order->paymentMethodCode !== 'BANK_TRANSFER' || $order->status === OrderStatus::CANCELLED || bccomp($due, '0', 2) <= 0) {
+            return null;
+        }
+
+        return $this->bankTransfer->instructionsFor($order->code, $due);
     }
 
     public function cancelOrder(Request $request, int $orderId): RedirectResponse

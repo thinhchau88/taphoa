@@ -45,18 +45,24 @@
                         <input type="radio" name="payment_method_code" value="COD" checked>
                         <span>Thanh toán khi nhận hàng (COD)</span>
                     </label>
-                    <label style="display: flex; align-items: center; gap: 8px;">
-                        <input type="radio" name="payment_method_code" value="BANK_TRANSFER">
-                        <span>Chuyển khoản ngân hàng</span>
-                    </label>
-                    <label style="display: flex; align-items: center; gap: 8px;">
-                        <input type="radio" name="payment_method_code" value="MOMO">
-                        <span>Ví điện tử MoMo</span>
-                    </label>
-                    <label style="display: flex; align-items: center; gap: 8px;">
-                        <input type="radio" name="payment_method_code" value="ZALOPAY">
-                        <span>ZaloPay</span>
-                    </label>
+                    @if ($bankTransferAvailable)
+                        <label style="display: flex; align-items: center; gap: 8px;">
+                            <input type="radio" name="payment_method_code" value="BANK_TRANSFER">
+                            <span>Chuyển khoản ngân hàng (thông tin chuyển khoản hiển thị sau khi đặt hàng)</span>
+                        </label>
+                    @endif
+                    @if (in_array('MOMO', $gatewayCodes, true))
+                        <label style="display: flex; align-items: center; gap: 8px;">
+                            <input type="radio" name="payment_method_code" value="MOMO">
+                            <span>Ví điện tử MoMo</span>
+                        </label>
+                    @endif
+                    @if (in_array('ZALOPAY', $gatewayCodes, true))
+                        <label style="display: flex; align-items: center; gap: 8px;">
+                            <input type="radio" name="payment_method_code" value="ZALOPAY">
+                            <span>ZaloPay</span>
+                        </label>
+                    @endif
                     @if ($customer->creditEnabled)
                         <label style="display: flex; align-items: center; gap: 8px;">
                             <input type="radio" name="payment_method_code" value="CREDIT">

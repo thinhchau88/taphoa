@@ -2,6 +2,22 @@
 
 Significant changes per phase. Newest first.
 
+## Phase 11 — External Integrations & Notifications (2026-12-11)
+
+### Added
+- **Notification module:** `notification_logs` (type, channel, recipient, related order, status, response, error, retry count, unique dedupe key), email channel (9 Vietnamese templates, configurable recipients), Zalo ZNS channel behind a provider interface (template ids from settings, token refresh, `SKIPPED` when unconfigured), queued jobs with back-off, admin log with resend, daily stock alert digest.
+- **MoMo and ZaloPay:** real HTTP implementations with signed requests, provider-specific callback verification and responses, status query, expiry; gateways hidden until configured.
+- **Settlement:** `GatewayCallbackService` is the only place a gateway payment changes state (callbacks, queries, expiry); duplicate and late-callback protection, amount check against our own record.
+- **Bank transfer:** configuration in settings, transfer reference `prefix + order code`, `bank_transactions` history, CSV import, match suggestions, confirm/reject with `payment.confirm_transfer`; payment only after confirmation.
+- **Scheduler and queue:** `routes/console.php` schedule, `after_commit` for the database queue, failed-job pruning.
+- **Documentation:** `email-integration.md`, `zalo-integration.md`, `momo-integration.md`, `zalopay-integration.md`, `bank-transfer.md`, `queue-and-scheduler.md`.
+
+### Removed
+- `SignatureVerifier` and `HmacSignatureVerifier` (generic stubs replaced by provider-specific schemes).
+
+### Database
+- Created: `bank_transactions`, `notification_logs`. Settings added for `bank.*` and `notification.*`. Permissions added: `payment.confirm_transfer`, `notification.view`, `notification.manage`.
+
 ## Phase 10 — Admin Management, Dashboard & Reporting (2026-12-10)
 
 ### Added

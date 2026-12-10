@@ -30,6 +30,13 @@ interface PaymentProcessor
         ?string $idempotencyKey = null,
     ): PaymentData;
 
+    /**
+     * Online gateways with credentials configured (shown at checkout).
+     *
+     * @return list<string>
+     */
+    public function availableGatewayCodes(): array;
+
     public function recordDebtRepaymentPayment(
         int $customerId,
         string $methodCode,

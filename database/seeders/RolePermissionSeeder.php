@@ -14,8 +14,8 @@ class RolePermissionSeeder extends Seeder
 {
     /** Permissions added in Phase 10, topped up on databases seeded earlier. */
     private const PHASE_10_GRANTS = [
-        Role::CODE_MANAGER => ['promotion.manage', 'report.export', 'report.financial', 'slider.manage', 'setting.view'],
-        Role::CODE_ACCOUNTANT => ['report.export', 'report.financial'],
+        Role::CODE_MANAGER => ['payment.confirm_transfer', 'notification.view', 'notification.manage', 'promotion.manage', 'report.export', 'report.financial', 'slider.manage', 'setting.view'],
+        Role::CODE_ACCOUNTANT => ['report.export', 'report.financial', 'payment.confirm_transfer', 'notification.view'],
     ];
 
     public function run(): void
@@ -72,6 +72,9 @@ class RolePermissionSeeder extends Seeder
             ['code' => 'order.cancel', 'module' => 'order', 'name' => 'Hủy đơn hàng'],
             ['code' => 'payment.view', 'module' => 'payment', 'name' => 'Xem thanh toán'],
             ['code' => 'payment.record', 'module' => 'payment', 'name' => 'Ghi nhận thanh toán'],
+            ['code' => 'payment.confirm_transfer', 'module' => 'payment', 'name' => 'Xác nhận chuyển khoản ngân hàng'],
+            ['code' => 'notification.view', 'module' => 'notification', 'name' => 'Xem nhật ký thông báo'],
+            ['code' => 'notification.manage', 'module' => 'notification', 'name' => 'Gửi lại / quản lý thông báo'],
             ['code' => 'payment.refund', 'module' => 'payment', 'name' => 'Hoàn tiền đơn hàng'],
             ['code' => 'credit.view', 'module' => 'credit', 'name' => 'Xem công nợ'],
             ['code' => 'credit.manage', 'module' => 'credit', 'name' => 'Quản lý công nợ'],
@@ -129,7 +132,7 @@ class RolePermissionSeeder extends Seeder
                     'pricing.view', 'pricing.manage', 'promotion.view', 'promotion.manage',
                     'inventory.view', 'inventory.receipt.create', 'inventory.receipt.post', 'inventory.adjust.create', 'inventory.adjust.post', 'inventory.convert', 'purchase.view', 'purchase.manage',
                     'order.view', 'orders.view', 'orders.update', 'order.confirm', 'order.process', 'order.ship', 'order.complete', 'order.cancel',
-                    'payment.view', 'payment.record', 'payment.refund',
+                    'payment.view', 'payment.record', 'payment.refund', 'payment.confirm_transfer', 'notification.view', 'notification.manage',
                     'credit.view', 'credit.manage', 'credit.enable_customer', 'credit.record_payment', 'credit.adjust', 'credit.reverse', 'credit.write_off',
                     'pos.sell', 'pos.discount',
                     'report.view', 'reports.view', 'report.export', 'report.financial', 'slider.view', 'slider.manage', 'setting.view',
@@ -159,7 +162,7 @@ class RolePermissionSeeder extends Seeder
                 'description' => 'Theo dõi thanh toán, công nợ và báo cáo tài chính.',
                 'is_system' => true,
                 'permissions' => [
-                    'customer.view', 'order.view', 'orders.view', 'payment.view', 'credit.view', 'credit.manage', 'report.view', 'reports.view', 'report.export', 'report.financial',
+                    'customer.view', 'order.view', 'orders.view', 'payment.view', 'credit.view', 'credit.manage', 'report.view', 'reports.view', 'report.export', 'report.financial', 'payment.confirm_transfer', 'notification.view',
                 ],
             ],
         ];

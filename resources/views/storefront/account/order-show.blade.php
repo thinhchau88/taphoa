@@ -16,6 +16,20 @@
             @endif
         </div>
 
+        @if ($bankTransfer)
+            <div class="panel">
+                <h2 style="font-size: 18px; margin-bottom: 10px;">Thông tin chuyển khoản</h2>
+                <div style="display: grid; gap: 4px; font-size: 14px;">
+                    <div>Ngân hàng: <strong>{{ $bankTransfer->bankName }}</strong></div>
+                    <div>Số tài khoản: <strong>{{ $bankTransfer->accountNumber }}</strong></div>
+                    <div>Chủ tài khoản: <strong>{{ $bankTransfer->accountName }}</strong></div>
+                    <div>Số tiền: <strong>@money($bankTransfer->amountDue)</strong></div>
+                    <div>Nội dung chuyển khoản (bắt buộc): <strong><code>{{ $bankTransfer->reference }}</code></strong></div>
+                </div>
+                <p class="text-muted" style="font-size: 13px; margin: 8px 0 0;">Đơn hàng được ghi nhận đã thanh toán sau khi cửa hàng đối chiếu và xác nhận đã nhận tiền; có thể mất một thời gian.</p>
+            </div>
+        @endif
+
         <div class="panel">
             <h2 style="font-size: 18px; margin-bottom: 10px;">Sản phẩm</h2>
             <x-storefront.table>
