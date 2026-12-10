@@ -38,6 +38,7 @@ final readonly class ProductData
         public ?string $metaDescription,
         public array $variants = [],
         public array $images = [],
+        public int $featuredSortOrder = 0,
     ) {}
 
     public function primaryImagePath(): ?string

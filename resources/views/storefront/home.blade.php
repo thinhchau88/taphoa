@@ -5,6 +5,9 @@
             <div style="display: grid; gap: 20px;">
                 @foreach ($sliders as $index => $slide)
                     <div class="hero-slide" data-slide="{{ $index }}" style="{{ $index === 0 ? '' : 'display: none;' }}">
+                        @if ($slide->imagePath)
+                            <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($slide->imagePath) }}" alt="{{ $slide->title }}" style="float: right; max-height: 150px; max-width: 35%; border-radius: var(--radius-sm); margin-left: 16px;">
+                        @endif
                         <h1 style="margin: 0 0 8px; font-size: 2rem; color: #fff;">{{ $slide->title }}</h1>
                         @if ($slide->subtitle)
                             <p style="margin: 0 0 18px; max-width: 640px; opacity: .92;">{{ $slide->subtitle }}</p>
@@ -17,6 +20,22 @@
                     </div>
                 @endforeach
             </div>
+        </section>
+    @endif
+
+    {{-- Promotional banner tiles (admin: Banner, position HOME_TILE) --}}
+    @if (count($tileBanners) > 0)
+        <section class="home-banner-tiles" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 32px;">
+            @foreach ($tileBanners as $banner)
+                <a href="{{ $banner->linkUrl ?: '#' }}" class="panel" style="display: block; padding: 18px; text-decoration: none; color: inherit; background: var(--color-surface-tint);">
+                    @if ($banner->imagePath)
+                        <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($banner->imagePath) }}" alt="{{ $banner->title }}" style="width: 100%; height: 140px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 10px;">
+                    @endif
+                    <div style="font-weight: 700;">{{ $banner->title }}</div>
+                    @if ($banner->subtitle)<div class="text-muted" style="font-size: 13px;">{{ $banner->subtitle }}</div>@endif
+                    @if ($banner->buttonText)<span style="color: var(--color-primary); font-weight: 600;">{{ $banner->buttonText }} <i class="ti ti-arrow-right"></i></span>@endif
+                </a>
+            @endforeach
         </section>
     @endif
 
@@ -101,6 +120,20 @@
             </div>
         </section>
     @endif
+
+    {{-- Wide banner (admin: Banner, position HOME_WIDE) --}}
+    @foreach ($wideBanners as $banner)
+        <section style="margin-bottom: 32px;">
+            <a href="{{ $banner->linkUrl ?: '#' }}" class="panel" style="display: block; padding: 24px; text-decoration: none; color: inherit; background: var(--color-surface-tint);">
+                @if ($banner->imagePath)
+                    <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($banner->imagePath) }}" alt="{{ $banner->title }}" style="width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 12px;">
+                @endif
+                <div style="font-size: 1.25rem; font-weight: 700;">{{ $banner->title }}</div>
+                @if ($banner->subtitle)<div class="text-muted">{{ $banner->subtitle }}</div>@endif
+                @if ($banner->buttonText)<span style="color: var(--color-primary); font-weight: 600;">{{ $banner->buttonText }} <i class="ti ti-arrow-right"></i></span>@endif
+            </a>
+        </section>
+    @endforeach
 
     {{-- Latest Products --}}
     <section>

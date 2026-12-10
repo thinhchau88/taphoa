@@ -9,6 +9,7 @@ use App\Modules\Inventory\DTOs\ReservationPieceData;
 use App\Modules\Order\Contracts\OrderDirectory;
 use App\Modules\Order\Contracts\OrderPort;
 use App\Modules\Order\DTOs\CreateOrderInput;
+use App\Modules\Order\DTOs\CustomerOrderStats;
 use App\Modules\Order\DTOs\OrderData;
 use App\Modules\Order\DTOs\OrderItemAllocationData;
 use App\Modules\Order\DTOs\OrderItemData;
@@ -33,6 +34,8 @@ use App\Shared\Money\Money;
 use App\Shared\Sequences\SequenceGenerator;
 use App\Shared\Support\BusinessTime;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Event;
 
 final class OrderService implements OrderDirectory, OrderPort
@@ -52,12 +55,78 @@ final class OrderService implements OrderDirectory, OrderPort
      */
     public function list(array $filters = [], int $limit = 100): array
     {
+        $query = $this->filteredQuery($filters);
+
+        return $query->limit($limit)->get()->map(fn (Order $order): OrderData => $this->toData($order))->values()->all();
+    }
+
+    public function paginate(array $filters = [], int $perPage = 20): LengthAwarePaginator
+    {
+        return $this->filteredQuery($filters)
+            ->paginate(max(1, min($perPage, 100)))
+            ->withQueryString()
+            ->through(fn (Order $order): OrderData => $this->toData($order));
+    }
+
+    public function customerStats(int $customerId): CustomerOrderStats
+    {
+        $row = Order::query()
+            ->where('customer_id', $customerId)
+            ->selectRaw('COUNT(*) AS total')
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS completed', [OrderStatus::COMPLETED->value])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS cancelled', [OrderStatus::CANCELLED->value])
+            ->selectRaw('SUM(CASE WHEN status = ? THEN grand_total - returned_amount ELSE 0 END) AS purchased', [OrderStatus::COMPLETED->value])
+            ->selectRaw('MAX(ordered_at) AS last_ordered_at')
+            ->first();
+
+        $total = (int) ($row?->getAttribute('total') ?? 0);
+        $completed = (int) ($row?->getAttribute('completed') ?? 0);
+        $cancelled = (int) ($row?->getAttribute('cancelled') ?? 0);
+
+        return new CustomerOrderStats(
+            orderCount: $total,
+            completedCount: $completed,
+            cancelledCount: $cancelled,
+            openCount: $total - $completed - $cancelled,
+            totalPurchased: Money::fromDecimal((string) ($row?->getAttribute('purchased') ?? '0'))->toDecimal(),
+            lastOrderedAt: $row?->getAttribute('last_ordered_at') !== null ? (string) $row->getAttribute('last_ordered_at') : null,
+        );
+    }
+
+    public function customerIdsByDeliveryAddress(string $text, int $limit = 200): array
+    {
+        $text = trim($text);
+        if ($text === '') {
+            return [];
+        }
+        $like = '%'.$text.'%';
+
+        return Order::query()
+            ->where(function ($q) use ($like): void {
+                $q->where('delivery_address', 'like', $like)
+                    ->orWhere('delivery_ward', 'like', $like)
+                    ->orWhere('delivery_district', 'like', $like)
+                    ->orWhere('delivery_province', 'like', $like);
+            })
+            ->distinct()
+            ->limit($limit)
+            ->pluck('customer_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Builder<Order>
+     */
+    private function filteredQuery(array $filters): Builder
+    {
         $query = Order::query()
             ->with(['items.allocations', 'statusHistories'])
             ->orderByDesc('ordered_at')
             ->orderByDesc('id');
 
-        if (isset($filters['q']) && trim($filters['q']) !== '') {
+        if (isset($filters['q']) && is_string($filters['q']) && trim($filters['q']) !== '') {
             $q = '%'.trim($filters['q']).'%';
             $query->where(function ($sub) use ($q): void {
                 $sub->where('code', 'like', $q)
@@ -66,23 +135,24 @@ final class OrderService implements OrderDirectory, OrderPort
             });
         }
 
-        if (isset($filters['channel']) && $filters['channel'] !== '') {
-            $query->where('channel', $filters['channel']);
-        }
-
-        if (isset($filters['status']) && $filters['status'] !== '') {
-            $query->where('status', $filters['status']);
-        }
-
-        if (isset($filters['payment_status']) && $filters['payment_status'] !== '') {
-            $query->where('payment_status', $filters['payment_status']);
+        foreach (['channel', 'status', 'payment_status'] as $column) {
+            if (isset($filters[$column]) && $filters[$column] !== '') {
+                $query->where($column, $filters[$column]);
+            }
         }
 
         if (isset($filters['customer_id'])) {
             $query->where('customer_id', $filters['customer_id']);
         }
 
-        return $query->limit($limit)->get()->map(fn (Order $order): OrderData => $this->toData($order))->values()->all();
+        $from = isset($filters['from']) && is_string($filters['from']) && $filters['from'] !== '' ? $filters['from'] : null;
+        $to = isset($filters['to']) && is_string($filters['to']) && $filters['to'] !== '' ? $filters['to'] : null;
+        if ($from !== null || $to !== null) {
+            [$start, $end] = $this->time->utcRangeForDates($from ?? $to, $to ?? $from);
+            $query->where('ordered_at', '>=', $start)->where('ordered_at', '<', $end);
+        }
+
+        return $query;
     }
 
     public function find(int $orderId): ?OrderData

@@ -92,6 +92,7 @@ final class ProductService implements ProductCatalog
             ->where('status', ProductStatus::ACTIVE->value)
             ->whereHas('variants', fn ($q) => $q->where('status', VariantStatus::ACTIVE->value))
             ->orderByDesc('is_featured')
+            ->orderBy('featured_sort_order')
             ->orderByDesc('id');
 
         $this->applyFilters($query, $filters);
@@ -100,6 +101,27 @@ final class ProductService implements ProductCatalog
             ->map(fn (Product $product): ProductData => $this->toProductData($product))
             ->values()
             ->all();
+    }
+
+    public function setFeatured(int $productId, bool $featured, int $sortOrder, ?int $actorAdminId = null, ?string $actorName = null): void
+    {
+        $this->db->transaction(function () use ($productId, $featured, $sortOrder, $actorAdminId, $actorName): void {
+            $product = Product::query()->lockForUpdate()->findOrFail($productId);
+            $old = ['is_featured' => $product->is_featured, 'featured_sort_order' => $product->featured_sort_order];
+            $product->is_featured = $featured;
+            $product->featured_sort_order = $sortOrder;
+            $product->save();
+
+            $this->audit->record(
+                module: 'Product',
+                action: 'product.featured_changed',
+                auditableType: 'PRODUCT',
+                auditableId: $product->id,
+                old: $old,
+                new: ['is_featured' => $featured, 'featured_sort_order' => $sortOrder],
+                actor: $this->actor($actorAdminId, $actorName),
+            );
+        });
     }
 
     public function find(int $productId): ?ProductData
@@ -808,6 +830,7 @@ final class ProductService implements ProductCatalog
                 sortOrder: $img->sort_order,
                 isPrimary: $img->is_primary,
             ))->values()->all(),
+            featuredSortOrder: $product->featured_sort_order,
         );
     }
 

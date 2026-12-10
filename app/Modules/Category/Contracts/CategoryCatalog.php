@@ -28,6 +28,9 @@ interface CategoryCatalog
      */
     public function selfAndDescendantIds(int $categoryId): array;
 
+    /** Narrow update of the homepage-featured flag and order; touches nothing else. */
+    public function setFeatured(int $categoryId, bool $featured, int $sortOrder, ?int $actorAdminId = null, ?string $actorName = null): void;
+
     public function find(int $categoryId): ?CategoryData;
 
     public function findBySlug(string $slug): ?CategoryData;

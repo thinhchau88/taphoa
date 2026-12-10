@@ -94,6 +94,29 @@ final class CategoryService implements CategoryCatalog
         return $ids;
     }
 
+    public function setFeatured(int $categoryId, bool $featured, int $sortOrder, ?int $actorAdminId = null, ?string $actorName = null): void
+    {
+        $this->db->transaction(function () use ($categoryId, $featured, $sortOrder, $actorAdminId, $actorName): void {
+            $category = Category::query()->lockForUpdate()->findOrFail($categoryId);
+            $old = ['is_featured' => $category->is_featured, 'featured_sort_order' => $category->featured_sort_order];
+            $category->is_featured = $featured;
+            $category->featured_sort_order = $sortOrder;
+            $category->save();
+
+            $this->audit->record(
+                module: 'Category',
+                action: 'category.featured_changed',
+                auditableType: 'CATEGORY',
+                auditableId: $category->id,
+                old: $old,
+                new: ['is_featured' => $featured, 'featured_sort_order' => $sortOrder],
+                actor: $this->actor($actorAdminId, $actorName),
+            );
+        });
+
+        Event::dispatch(new CategoryChanged($categoryId, 'updated'));
+    }
+
     public function find(int $categoryId): ?CategoryData
     {
         $category = Category::query()->with('parent:id,name')->find($categoryId);

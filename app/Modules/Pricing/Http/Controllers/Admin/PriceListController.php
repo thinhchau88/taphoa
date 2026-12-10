@@ -39,7 +39,7 @@ final class PriceListController extends Controller
             'name' => ['required', 'string', 'max:100'],
             'description' => ['nullable', 'string', 'max:255'],
             'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date'],
+            'ends_at' => ['nullable', 'date', 'after:starts_at'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
@@ -51,15 +51,19 @@ final class PriceListController extends Controller
         return redirect()->route('admin.price-lists.index')->with('success', 'Đã tạo bảng giá mới.');
     }
 
-    public function edit(int $priceListId): View
+    public function edit(Request $request, int $priceListId): View
     {
         $priceList = $this->priceLists->find($priceListId);
         abort_if($priceList === null, 404);
+
+        $historyUnitId = $request->integer('unit') ?: null;
 
         return view('admin.pricing.items', [
             'priceList' => $priceList,
             'items' => $this->priceLists->listCurrentItems($priceListId),
             'sellableUnits' => $this->products->listAllSellableUnits(),
+            'historyUnitId' => $historyUnitId,
+            'history' => $historyUnitId !== null ? $this->priceLists->listHistoryForUnit($priceListId, $historyUnitId) : [],
         ]);
     }
 
@@ -92,7 +96,7 @@ final class PriceListController extends Controller
             'min_quantity' => ['required', 'integer', 'min:1'],
             'price' => ['required', 'integer', 'min:0'],
             'starts_at' => ['nullable', 'date'],
-            'ends_at' => ['nullable', 'date'],
+            'ends_at' => ['nullable', 'date', 'after:starts_at'],
             'change_reason' => ['nullable', 'string', 'max:255'],
         ]);
 

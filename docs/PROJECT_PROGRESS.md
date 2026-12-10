@@ -2,13 +2,13 @@
 
 Grocery E-commerce & POS Management System
 
-_Last updated: 2026-12-09_
+_Last updated: 2026-12-10_
 
 ## Current phase
 
-**Phase 9 — Customer E-Commerce Website: complete, awaiting review and approval.**
+**Phase 10 — Admin management, dashboard & reporting: complete, awaiting review and approval.**
 
-Customer storefront implemented with Laravel Blade, HTML, CSS, and AJAX (no frontend frameworks): database-backed homepage (`Slider`, `Category`, `Promotion`, featured & latest products), server-side filtered/sorted/paginated product catalog (`/san-pham`), SEO-friendly product detail (`/san-pham/{slug}`) with `PricingService` group/tier pricing and stock availability, persistent guest & customer carts (`CartService`) with automatic guest-to-customer merge on login, online checkout (`/thanh-toan`) using shared `SaleCheckout` & `PaymentProcessor`, customer account with address book & order history/cancellation (`/account`), and public order tracking (`/tra-cuu-don-hang`). Dashboard and reporting modules are not implemented yet, by instruction.
+Admin navigation reorganised (RBAC-filtered); customer, order, price-list and settings management completed; promotions (percent/fixed, order/product/category scope, customer groups, minimum order, period, usage limits, stacking rules); slider, banner and featured-content management; dashboard with date filters and charts; ten financial and six inventory reports; permission-checked, audited CSV export. No external payment or notification integration was added, by instruction.
 
 ## Completed phases
 
@@ -22,17 +22,37 @@ Customer storefront implemented with Laravel Blade, HTML, CSS, and AJAX (no fron
 | 6 | Inventory and supplier management | Approved | 2026-12-08 | Single default warehouse (`MAIN`), `Supplier` (`suppliers`, `purchase_orders`, `purchase_order_items`), `Inventory` (`inventory_batches`, `inventory_batch_balances`, `inventory_stocks`, `inventory_transactions`, `goods_receipts`, `goods_receipt_items`, `inventory_reservations`, `stock_adjustments`, `stock_adjustment_items`, `product_cost_histories`), FEFO `StockAllocationService`, `GoodsReceiptService`, `StockAdjustmentService`, `InventoryQueryService`, Admin UI for inventory/suppliers/POs, `inventory-management.md`, `fefo-rules.md`, `purchase-management.md`, `stock-workflows.md` |
 | 7 | Sales, order, payment and credit core | Approved | 2026-12-08 | Shared `Sales` (`SaleQuoteService`, `PlaceOnlineOrderAction`, `PlacePosOrderAction`, `OrderWorkflowCoordinator`), `Order` (`orders`, `order_items`, `order_item_allocations`, `order_status_histories`), `Payment` (`payment_methods`, `payments`, `payment_gateway_transactions`, `payment_gateway_callbacks`, `refunds`, `MomoGateway`, `ZaloPayGateway`, IPN webhook), `Credit` (`customer_credit_accounts`, `customer_debts`, `credit_transactions`, `credit_allocations`), `PaymentMethodSeeder`, Admin foundation UI (`/admin/orders`, `/admin/payments`, `/admin/credit`), `sales-architecture.md`, `order-management.md`, `payment-management.md`, `credit-management.md`, `order-state-machine.md`, `financial-workflows.md` |
 | 8 | POS system implementation | Approved | 2026-12-09 | `POS` module (`PosCatalogService`, `PosCustomerService`, `PosCartService`, `PosCheckoutService`, `PosOrderHistoryService`, `PosController`, `PosOrderController`, `Routes/pos.php`), AJAX POS terminal (`/pos`), printable `@media print` receipt (`/pos/orders/{id}/receipt`), POS order history & cancellation (`/pos/orders`), `pos.discount` permission, `pos-management.md` |
-| 9 | Customer e-commerce website | Done, pending approval | 2026-12-09 | `Cart` (`carts`, `cart_items`, `CartService`), `Slider` (`sliders`, `SliderService`), `Promotion` (`promotions`, `PromotionService`), `CustomerAddress` (`customer_addresses`, `CustomerAddressService`), `StorefrontSeeder`, Storefront Homepage, Catalog, Product Detail, Persistent Cart + Login Merge, Online Checkout, Customer Account & Orders, Order Tracking, `frontend-implementation.md`, `checkout-workflow.md`, `seo.md` |
+| 9 | Customer e-commerce website | Approved | 2026-12-09 | `Cart` (`carts`, `cart_items`, `CartService`), `Slider` (`sliders`, `SliderService`), `Promotion` (`promotions`, `PromotionService`), `CustomerAddress` (`customer_addresses`, `CustomerAddressService`), `StorefrontSeeder`, Storefront Homepage, Catalog, Product Detail, Persistent Cart + Login Merge, Online Checkout, Customer Account & Orders, Order Tracking, `frontend-implementation.md`, `checkout-workflow.md`, `seo.md` |
+| 10 | Admin management, dashboard & reporting | Done, pending approval | 2026-12-10 | `Report` module (`DashboardMetrics`, `ReportCatalog`, 16 reports, CSV export), promotions engine and admin (`promotion_targets`, `promotion_customer_groups`, `promotion_usages`), `Slider` module extended (`banners`, featured content), customer/order/price-list/settings admin completion, new permissions, `AdminRouteGuardTest`, `admin-management.md`, `dashboard.md`, `reporting.md`, `promotion-management.md` |
 
 ## Pending phases
 
-Phases 10–12. Their content is defined by the phase prompts, which have not been provided yet.
+Phases 11–12. Their content is defined by the phase prompts, which have not been provided yet.
 
-## Phase 9 in numbers
+## Phase 10 in numbers
 
-- 26 migrations total (3 framework + 62 business tables out of 82 designed).
-- 10 seeders total (`StorefrontSeeder` added).
-- 70 automated tests, 454 assertions, all passing; Pint clean; Larastan level 6 clean (382 files).
+- 28 migrations total (3 framework + 66 business tables out of 82 designed; the remaining tables are notifications, returns, shifts and similar).
+- 145 automated tests, 1,468 assertions, all passing; Pint clean; Larastan clean.
+- New permissions: `promotion.manage`, `report.export`, `report.financial`, `slider.manage`, `setting.manage` (Manager and Accountant top-ups are applied to already-seeded databases).
+
+## Decisions made in Phase 10, for confirmation
+
+| # | Decision |
+|---|---|
+| 1 | **Promotion stacking (D-08):** one coupon per order; a promotion discounts only lines priced at the base retail single-unit price, so wholesale and quantity-tier lines are excluded unless the promotion has `is_stackable`; minimum order is checked on eligible lines; discount never exceeds the eligible amount; POS has manual discounts only (`pos.discount`). The seeded `CHAO2026` now rejects wholesale buyers. |
+| 2 | **Financial reports need `report.financial`**, inventory reports `inventory.view`, exports additionally `report.export`; customer phone/email are masked in exports and on screen without `customer.view`. |
+| 3 | `setting.manage` is granted to Super Admin only; Manager has `setting.view`. |
+| 4 | Nothing financial is cached. |
+| 5 | Pricing fix: a price re-set within the same second as the previous one now starts one second later (it used to violate `chk_price_list_items_3`). |
+
+## Phase 10 limitations and open points
+
+1. **Returns in revenue:** there are no return documents yet, so returns come from `orders.returned_amount` and reduce revenue on the original sale's `revenue_date`, not in the period of the return as `financial-calculations.md` §3 requires. Needs the returns workflow (not built in any phase so far).
+2. Category sales use the product's current category (order items hold no category snapshot).
+3. Promotion discount is spread over all order lines, not only eligible ones, so per-product reports are slightly diluted; a crash between reserving and attaching a promotion usage leaves it held (no expiry job); promotions can be deactivated but not deleted.
+4. The "Chuyển đổi đơn vị" menu item has no route (stock conversion screens were not built) and shows disabled.
+5. Report routes are authorised per report inside `ReportController`, not by route middleware (covered by tests).
+6. Notification, Promotion-on-POS coupon input, shifts and the returns workflow remain unbuilt.
 
 ## Approved architectural decisions
 
@@ -97,7 +117,7 @@ To settle before the authentication phase:
 
 ## Next phase prerequisites
 
-1. Review and approval of Phase 3 (see "How to review" in the Phase 3 completion report and `docs/installation.md`).
+1. Review and approval of Phase 10.
 2. If the next phase is authentication: answer D-03 (phone as the login identifier, guest checkout) and the question about customers without email.
 3. Store name and logo, if available.
 4. Recommended: install MySQL 8 and update Composer.

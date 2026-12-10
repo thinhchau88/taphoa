@@ -11,6 +11,7 @@ use App\Modules\Customer\Contracts\CustomerDirectory;
 use App\Modules\Order\Enums\FulfilmentType;
 use App\Modules\Order\Enums\OrderChannel;
 use App\Modules\Promotion\Contracts\PromotionDirectory;
+use App\Modules\Promotion\DTOs\PromotionLineInput;
 use App\Modules\Sales\Contracts\SaleCheckout;
 use App\Modules\Sales\DTOs\PlaceSaleRequest;
 use App\Modules\Sales\DTOs\SaleLineInput;
@@ -94,9 +95,20 @@ final class CheckoutController extends Controller
             $cart->items,
         );
 
+        // One coupon per order; the engine decides which lines are eligible (see docs/promotion-management.md).
         $orderDiscount = '0.00';
+        $usageId = null;
         if (isset($data['promo_code']) && trim((string) $data['promo_code']) !== '') {
-            $orderDiscount = $this->promotions->calculateDiscount((string) $data['promo_code'], $cart->subtotal);
+            $result = $this->promotions->evaluate(
+                (string) $data['promo_code'],
+                $customerId,
+                array_map(
+                    fn ($item): PromotionLineInput => new PromotionLineInput($item->productId, $item->variantUnitId, $item->quantity, $item->unitPrice),
+                    $cart->items,
+                ),
+            );
+            $orderDiscount = $result->discountAmount;
+            $usageId = $this->promotions->reserveUsage($result, $customerId);
         }
 
         $fulfilment = FulfilmentType::from($data['fulfilment_type']);
@@ -110,26 +122,38 @@ final class CheckoutController extends Controller
             }
         }
 
-        $order = $this->sales->placeOnlineOrder(new PlaceSaleRequest(
-            channel: OrderChannel::ONLINE,
-            fulfilmentType: $fulfilment,
-            customerId: $customerId,
-            paymentMethodCode: $data['payment_method_code'],
-            lines: $lines,
-            shippingFee: $shippingFee,
-            orderDiscountAmount: $orderDiscount,
-            deliveryRecipientName: $data['delivery_recipient_name'] ?? $customer->name,
-            deliveryPhone: $data['delivery_phone'] ?? $customer->phone,
-            deliveryAddress: $data['delivery_address'] ?? null,
-            deliveryWard: $data['delivery_ward'] ?? null,
-            deliveryDistrict: $data['delivery_district'] ?? null,
-            deliveryProvince: $data['delivery_province'] ?? null,
-            note: $data['note'] ?? null,
-            idempotencyKey: $data['idempotency_key'] ?? null,
-            actorName: $customer->name,
-            returnUrl: route('orders.track'),
-            ipnUrl: route('webhook.payments.ipn', ['gateway' => strtolower($data['payment_method_code'])]),
-        ));
+        try {
+            $order = $this->sales->placeOnlineOrder(new PlaceSaleRequest(
+                channel: OrderChannel::ONLINE,
+                fulfilmentType: $fulfilment,
+                customerId: $customerId,
+                paymentMethodCode: $data['payment_method_code'],
+                lines: $lines,
+                shippingFee: $shippingFee,
+                orderDiscountAmount: $orderDiscount,
+                deliveryRecipientName: $data['delivery_recipient_name'] ?? $customer->name,
+                deliveryPhone: $data['delivery_phone'] ?? $customer->phone,
+                deliveryAddress: $data['delivery_address'] ?? null,
+                deliveryWard: $data['delivery_ward'] ?? null,
+                deliveryDistrict: $data['delivery_district'] ?? null,
+                deliveryProvince: $data['delivery_province'] ?? null,
+                note: $data['note'] ?? null,
+                idempotencyKey: $data['idempotency_key'] ?? null,
+                actorName: $customer->name,
+                returnUrl: route('orders.track'),
+                ipnUrl: route('webhook.payments.ipn', ['gateway' => strtolower($data['payment_method_code'])]),
+            ));
+        } catch (\Throwable $e) {
+            if ($usageId !== null) {
+                $this->promotions->releaseUsage($usageId);
+            }
+
+            throw $e;
+        }
+
+        if ($usageId !== null) {
+            $this->promotions->attachOrder($usageId, $order->id);
+        }
 
         $this->carts->clear($customerId, $request->session()->getId());
 

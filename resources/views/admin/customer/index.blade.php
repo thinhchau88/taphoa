@@ -2,7 +2,23 @@
     <x-admin.card>
         <form method="get" action="{{ route('admin.customers.index') }}" class="row g-2 mb-3">
             <div class="col-md-4">
-                <input type="search" name="q" value="{{ $search }}" class="form-control" placeholder="Tìm theo tên, SĐT, email, mã KH...">
+                <input type="search" name="q" value="{{ $search }}" class="form-control" placeholder="Tên, SĐT, email, mã KH, địa chỉ...">
+            </div>
+            <div class="col-md-3">
+                <select name="group_id" class="form-select">
+                    <option value="">Tất cả nhóm</option>
+                    @foreach ($groups as $group)
+                        <option value="{{ $group->id }}" @selected($groupId === $group->id)>{{ $group->name }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select">
+                    <option value="">Mọi trạng thái</option>
+                    @foreach ($statuses as $st)
+                        <option value="{{ $st->value }}" @selected($status === $st->value)>{{ $st->label() }}</option>
+                    @endforeach
+                </select>
             </div>
             <div class="col-auto">
                 <x-admin.button type="submit" variant="primary" icon="ti-search">Tìm kiếm</x-admin.button>
@@ -48,5 +64,6 @@
                 @endforelse
             </tbody>
         </x-admin.table>
+        <div class="mt-3">{{ $customers->links('pagination::bootstrap-5') }}</div>
     </x-admin.card>
 </x-layouts.admin>

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Modules\Setting\Providers;
 
+use App\Modules\Setting\Contracts\SettingManager;
 use App\Modules\Setting\Contracts\SettingReader;
 use App\Modules\Setting\Services\DatabaseSettingReader;
+use App\Modules\Setting\Services\SettingManagementService;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\View as ViewInstance;
@@ -17,6 +19,7 @@ final class SettingServiceProvider extends ServiceProvider
     {
         // Scoped: one instance per request/job, so its in-memory copy never goes stale in a worker.
         $this->app->scoped(SettingReader::class, DatabaseSettingReader::class);
+        $this->app->bind(SettingManager::class, SettingManagementService::class);
     }
 
     public function boot(): void

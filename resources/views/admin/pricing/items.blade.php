@@ -8,8 +8,8 @@
                         @method('PUT')
                         <x-admin.input name="name" label="Tên bảng giá" :value="$priceList->name" required />
                         <x-admin.textarea name="description" label="Mô tả" :value="$priceList->description" />
-                        <x-admin.input name="starts_at" type="datetime-local" label="Hiệu lực từ" :value="$priceList->startsAt?->format('Y-m-d\TH:i')" />
-                        <x-admin.input name="ends_at" type="datetime-local" label="Hiệu lực đến" :value="$priceList->endsAt?->format('Y-m-d\TH:i')" />
+                        <x-admin.input name="starts_at" type="datetime-local" label="Hiệu lực từ" :value="app(\App\Shared\Support\BusinessTime::class)->formatDateTime($priceList->startsAt, 'Y-m-d\TH:i')" />
+                        <x-admin.input name="ends_at" type="datetime-local" label="Hiệu lực đến" :value="app(\App\Shared\Support\BusinessTime::class)->formatDateTime($priceList->endsAt, 'Y-m-d\TH:i')" />
                         @if (! $priceList->isBase)
                             <x-admin.checkbox name="is_active" label="Hoạt động" :checked="$priceList->isActive" />
                         @endif
@@ -53,6 +53,7 @@
                             <th>Đơn giá</th>
                             <th>Hiệu lực</th>
                             <th>Lý do</th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -77,13 +78,34 @@
                                     @endif
                                 </td>
                                 <td class="small text-secondary">{{ $item->changeReason ?? '—' }}</td>
+                                <td class="text-end"><a href="{{ route('admin.price-lists.edit', [$priceList->id, 'unit' => $item->productVariantUnitId]) }}">Lịch sử</a></td>
                             </tr>
                         @empty
-                            <tr><td colspan="5" class="text-center text-secondary py-4">Chưa có dòng giá nào trong bảng giá này.</td></tr>
+                            <tr><td colspan="6" class="text-center text-secondary py-4">Chưa có dòng giá nào trong bảng giá này.</td></tr>
                         @endforelse
                     </tbody>
                 </x-admin.table>
             </x-admin.card>
+
+            @if ($historyUnitId)
+                <x-admin.card title="Lịch sử giá của đơn vị #{{ $historyUnitId }}" class="mt-3">
+                    <x-admin.table>
+                        <thead><tr><th>Từ SL</th><th>Đơn giá</th><th>Hiệu lực</th><th>Lý do</th></tr></thead>
+                        <tbody>
+                            @forelse ($history as $h)
+                                <tr>
+                                    <td>≥ {{ $h->minQuantity }}</td>
+                                    <td class="fw-bold">@money($h->price)</td>
+                                    <td class="small text-secondary">@datetime($h->startsAt) → {{ $h->endsAt ? app(\App\Shared\Support\BusinessTime::class)->formatDateTime($h->endsAt) : 'hiện hành' }}</td>
+                                    <td class="small">{{ $h->changeReason ?? '—' }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="4" class="text-center text-secondary py-3">Chưa có lịch sử.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </x-admin.table>
+                </x-admin.card>
+            @endif
         </div>
     </div>
 </x-layouts.admin>

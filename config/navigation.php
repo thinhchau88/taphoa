@@ -18,32 +18,30 @@ return [
             'label' => 'Tổng quan',
             'items' => [
                 ['label' => 'Bảng điều khiển', 'icon' => 'ti ti-layout-dashboard', 'route' => 'admin.dashboard', 'permission' => null],
+                ['label' => 'Bán tại quầy (POS)', 'icon' => 'ti ti-device-desktop', 'route' => 'pos.index', 'permission' => 'pos.sell'],
             ],
         ],
         [
             'label' => 'Bán hàng',
             'items' => [
                 ['label' => 'Đơn hàng', 'icon' => 'ti ti-shopping-cart', 'route' => 'admin.orders.index', 'permission' => 'order.view'],
-                ['label' => 'Thanh toán', 'icon' => 'ti ti-cash', 'route' => 'admin.payments.index', 'permission' => 'payment.view'],
-                ['label' => 'Công nợ', 'icon' => 'ti ti-receipt-2', 'route' => 'admin.credit.index', 'permission' => 'credit.view'],
                 ['label' => 'Khách hàng', 'icon' => 'ti ti-users', 'route' => 'admin.customers.index', 'permission' => 'customer.view'],
                 ['label' => 'Nhóm khách hàng', 'icon' => 'ti ti-users-group', 'route' => 'admin.customer-groups.index', 'permission' => 'customer.view'],
-                ['label' => 'Bán tại quầy (POS)', 'icon' => 'ti ti-device-desktop', 'route' => 'pos.index', 'permission' => 'pos.sell'],
-            ],
-        ],
-        [
-            'label' => 'Hàng hóa',
-            'items' => [
-                ['label' => 'Sản phẩm', 'icon' => 'ti ti-package', 'route' => 'admin.products.index', 'permission' => 'products.view'],
-                ['label' => 'Thuộc tính', 'icon' => 'ti ti-list-details', 'route' => 'admin.attributes.index', 'permission' => 'products.view'],
-                ['label' => 'Danh mục', 'icon' => 'ti ti-category', 'route' => 'admin.categories.index', 'permission' => 'category.view'],
-                ['label' => 'Thương hiệu', 'icon' => 'ti ti-tag', 'route' => 'admin.brands.index', 'permission' => 'brand.view'],
                 ['label' => 'Bảng giá', 'icon' => 'ti ti-currency-dong', 'route' => 'admin.price-lists.index', 'permission' => 'pricing.view'],
                 ['label' => 'Khuyến mãi', 'icon' => 'ti ti-discount-2', 'route' => 'admin.promotions.index', 'permission' => 'promotion.view'],
             ],
         ],
         [
-            'label' => 'Kho',
+            'label' => 'Hàng hóa',
+            'items' => [
+                ['label' => 'Danh mục', 'icon' => 'ti ti-category', 'route' => 'admin.categories.index', 'permission' => 'category.view'],
+                ['label' => 'Thương hiệu', 'icon' => 'ti ti-tag', 'route' => 'admin.brands.index', 'permission' => 'brand.view'],
+                ['label' => 'Sản phẩm', 'icon' => 'ti ti-package', 'route' => 'admin.products.index', 'permission' => 'products.view'],
+                ['label' => 'Thuộc tính', 'icon' => 'ti ti-list-details', 'route' => 'admin.attributes.index', 'permission' => 'products.view'],
+            ],
+        ],
+        [
+            'label' => 'Kho & mua hàng',
             'items' => [
                 ['label' => 'Tồn kho', 'icon' => 'ti ti-building-warehouse', 'route' => 'admin.inventory.index', 'permission' => 'inventory.view'],
                 ['label' => 'Lô hàng & HSD', 'icon' => 'ti ti-layers-subtract', 'route' => 'admin.inventory.batches', 'permission' => 'inventory.view'],
@@ -57,11 +55,19 @@ return [
             ],
         ],
         [
-            'label' => 'Hệ thống',
+            'label' => 'Tài chính',
             'items' => [
+                ['label' => 'Thanh toán', 'icon' => 'ti ti-cash', 'route' => 'admin.payments.index', 'permission' => 'payment.view'],
+                ['label' => 'Công nợ khách hàng', 'icon' => 'ti ti-receipt-2', 'route' => 'admin.credit.index', 'permission' => 'credit.view'],
                 ['label' => 'Báo cáo', 'icon' => 'ti ti-chart-bar', 'route' => 'admin.reports.index', 'permission' => 'report.view'],
+            ],
+        ],
+        [
+            'label' => 'Nội dung & hệ thống',
+            'items' => [
                 ['label' => 'Slider & banner', 'icon' => 'ti ti-photo', 'route' => 'admin.sliders.index', 'permission' => 'slider.view'],
-                ['label' => 'Nhân viên & phân quyền', 'icon' => 'ti ti-shield-lock', 'route' => 'admin.admins.index', 'permission' => 'admin.view'],
+                ['label' => 'Nhân viên', 'icon' => 'ti ti-user-shield', 'route' => 'admin.admins.index', 'permission' => 'admin.view'],
+                ['label' => 'Vai trò & phân quyền', 'icon' => 'ti ti-shield-lock', 'route' => 'admin.roles.index', 'permission' => 'role.view'],
                 ['label' => 'Cài đặt', 'icon' => 'ti ti-settings', 'route' => 'admin.settings.index', 'permission' => 'setting.view'],
             ],
         ],

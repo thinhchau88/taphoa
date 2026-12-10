@@ -314,6 +314,10 @@ final class PricingService implements PriceListDirectory, PriceResolver
         ): PriceListItem {
             PriceList::query()->findOrFail($priceListId);
 
+            // DATETIME has whole-second precision: work at that precision so a superseded row can
+            // never end in the same second it started (chk_price_list_items_3).
+            $effectiveFrom = $effectiveFrom->startOfSecond();
+
             // Lock the unit row to serialise concurrent price changes for this unit.
             $this->db->table('product_variant_units')
                 ->where('id', $variantUnitId)
@@ -333,6 +337,14 @@ final class PricingService implements PriceListDirectory, PriceResolver
             foreach ($overlapping as $existing) {
                 if ($existing->min_quantity === $minQuantity) {
                     // Supersede open-ended or active earlier row by closing it at $effectiveFrom.
+                    if ($existing->starts_at->startOfSecond()->equalTo($effectiveFrom)) {
+                        // Re-priced within the same second: start the new price one second later.
+                        $effectiveFrom = $effectiveFrom->addSecond();
+                        if ($endsAt !== null && $endsAt->lessThanOrEqualTo($effectiveFrom)) {
+                            throw new BusinessException('Thời gian kết thúc giá phải sau thời gian bắt đầu.', 'pricing.invalid_period');
+                        }
+                    }
+
                     if ($existing->starts_at->lessThan($effectiveFrom)) {
                         $existing->ends_at = $effectiveFrom;
                         $existing->closed_by_admin_id = $actorAdminId;

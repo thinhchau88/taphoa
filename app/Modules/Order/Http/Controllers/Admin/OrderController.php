@@ -15,6 +15,7 @@ use App\Shared\Audit\AuditLogger;
 use App\Shared\Contracts\AuthorizableAdmin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 final class OrderController extends Controller
@@ -27,15 +28,25 @@ final class OrderController extends Controller
 
     public function index(Request $request): View
     {
+        $request->validate([
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'channel' => ['nullable', Rule::in(array_map(fn (OrderChannel $c): string => $c->value, OrderChannel::cases()))],
+            'status' => ['nullable', Rule::in(array_map(fn (OrderStatus $c): string => $c->value, OrderStatus::cases()))],
+            'payment_status' => ['nullable', Rule::in(array_map(fn (OrderPaymentStatus $c): string => $c->value, OrderPaymentStatus::cases()))],
+        ]);
+
         $filters = [
             'q' => $request->string('q')->toString() ?: null,
             'channel' => $request->string('channel')->toString() ?: null,
             'status' => $request->string('status')->toString() ?: null,
             'payment_status' => $request->string('payment_status')->toString() ?: null,
+            'from' => $request->string('from')->toString() ?: null,
+            'to' => $request->string('to')->toString() ?: null,
         ];
 
         return view('admin.order.index', [
-            'orders' => $this->orders->list($filters),
+            'orders' => $this->orders->paginate($filters, 20),
             'filters' => $filters,
             'channels' => OrderChannel::cases(),
             'statuses' => OrderStatus::cases(),

@@ -7,6 +7,7 @@ namespace App\Modules\Customer\Contracts;
 use App\Modules\Customer\DTOs\CustomerData;
 use App\Modules\Customer\DTOs\CustomerGroupData;
 use App\Modules\Customer\DTOs\CustomerGroupHistoryData;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 interface CustomerDirectory
 {
@@ -22,6 +23,15 @@ interface CustomerDirectory
      * @return list<CustomerData>
      */
     public function listAll(?string $search = null): array;
+
+    /**
+     * Paginated admin search. `q` matches name, phone, email, code and saved addresses;
+     * `address_customer_ids` adds customers found through their order delivery addresses.
+     *
+     * @param  array{q?: string|null, group_id?: int|null, status?: string|null, address_customer_ids?: list<int>}  $filters
+     * @return LengthAwarePaginator<int, CustomerData>
+     */
+    public function paginate(array $filters = [], int $perPage = 20): LengthAwarePaginator;
 
     /**
      * @return list<CustomerGroupData>

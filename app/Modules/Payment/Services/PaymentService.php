@@ -425,7 +425,7 @@ final class PaymentService implements PaymentProcessor
     }
 
     /**
-     * @param  array{q?: string|null, method?: string|null, purpose?: string|null, status?: string|null, order_id?: int|null}  $filters
+     * @param  array{q?: string|null, method?: string|null, purpose?: string|null, status?: string|null, order_id?: int|null, customer_id?: int|null}  $filters
      * @return list<PaymentData>
      */
     public function listPayments(array $filters = [], int $limit = 100): array
@@ -454,6 +454,10 @@ final class PaymentService implements PaymentProcessor
 
         if (isset($filters['order_id'])) {
             $query->where('order_id', $filters['order_id']);
+        }
+
+        if (isset($filters['customer_id'])) {
+            $query->where('customer_id', $filters['customer_id']);
         }
 
         return $query->limit($limit)->get()->map(fn (Payment $p): PaymentData => $this->toPaymentData($p))->values()->all();

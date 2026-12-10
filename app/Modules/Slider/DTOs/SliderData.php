@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Modules\Slider\DTOs;
 
+use Carbon\CarbonImmutable;
+
 final readonly class SliderData
 {
     public function __construct(
@@ -14,5 +16,8 @@ final readonly class SliderData
         public ?string $linkUrl,
         public ?string $buttonText,
         public int $sortOrder,
+        public bool $isActive = true,
+        public ?CarbonImmutable $startsAt = null,
+        public ?CarbonImmutable $endsAt = null,
     ) {}
 }

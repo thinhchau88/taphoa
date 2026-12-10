@@ -31,6 +31,9 @@
                             <th>Tên nhóm</th>
                             <th>Bảng giá mặc định</th>
                             <th>Mặc định đăng ký</th>
+                            @if (auth('admin')->user()?->can('customers.manage'))
+                                <th>Cập nhật</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody>
@@ -49,6 +52,21 @@
                                         —
                                     @endif
                                 </td>
+                                @if (auth('admin')->user()?->can('customers.manage'))
+                                    <td>
+                                        <form method="post" action="{{ route('admin.customer-groups.update', $group->id) }}" class="d-flex gap-1 align-items-center">
+                                            @csrf @method('PUT')
+                                            <input type="text" name="name" value="{{ $group->name }}" class="form-control form-control-sm" required>
+                                            <select name="default_price_list_id" class="form-select form-select-sm">
+                                                @foreach ($priceLists as $list)
+                                                    <option value="{{ $list->id }}" @selected($list->id === $group->defaultPriceListId)>{{ $list->code }}</option>
+                                                @endforeach
+                                            </select>
+                                            <input type="hidden" name="is_active" value="1">
+                                            <x-admin.button type="submit" variant="outline" size="sm">Lưu</x-admin.button>
+                                        </form>
+                                    </td>
+                                @endif
                             </tr>
                         @endforeach
                     </tbody>

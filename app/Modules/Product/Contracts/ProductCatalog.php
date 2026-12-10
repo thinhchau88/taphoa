@@ -30,6 +30,9 @@ interface ProductCatalog
      */
     public function listStorefront(array $filters = []): array;
 
+    /** Narrow update of the homepage-featured flag and order; touches nothing else. */
+    public function setFeatured(int $productId, bool $featured, int $sortOrder, ?int $actorAdminId = null, ?string $actorName = null): void;
+
     public function find(int $productId): ?ProductData;
 
     public function findActiveBySlug(string $slug): ?ProductData;

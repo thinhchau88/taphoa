@@ -61,7 +61,7 @@ interface PaymentProcessor
     ): PaymentData;
 
     /**
-     * @param  array{q?: string|null, method?: string|null, purpose?: string|null, status?: string|null, order_id?: int|null}  $filters
+     * @param  array{q?: string|null, method?: string|null, purpose?: string|null, status?: string|null, order_id?: int|null, customer_id?: int|null}  $filters
      * @return list<PaymentData>
      */
     public function listPayments(array $filters = [], int $limit = 100): array;

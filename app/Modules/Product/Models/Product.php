@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property bool $is_returnable
  * @property ProductStatus $status
  * @property bool $is_featured
+ * @property int $featured_sort_order
  * @property CarbonInterface|null $published_at
  * @property string|null $meta_title
  * @property string|null $meta_description
@@ -46,6 +47,7 @@ class Product extends Model
         'is_returnable' => true,
         'status' => 'DRAFT',
         'is_featured' => false,
+        'featured_sort_order' => 0,
         'deleted_at' => null,
     ];
 
@@ -64,6 +66,7 @@ class Product extends Model
         'is_returnable',
         'status',
         'is_featured',
+        'featured_sort_order',
         'published_at',
         'meta_title',
         'meta_description',

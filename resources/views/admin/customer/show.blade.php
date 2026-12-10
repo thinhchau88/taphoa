@@ -55,6 +55,96 @@
         </div>
 
         <div class="col-md-7">
+            <x-admin.card title="Thống kê đơn hàng" class="mb-3">
+                <div class="row text-center">
+                    <div class="col"><div class="h2 mb-0">{{ $stats->orderCount }}</div><div class="text-secondary small">Tổng đơn</div></div>
+                    <div class="col"><div class="h2 mb-0">{{ $stats->completedCount }}</div><div class="text-secondary small">Hoàn tất</div></div>
+                    <div class="col"><div class="h2 mb-0">{{ $stats->openCount }}</div><div class="text-secondary small">Đang xử lý</div></div>
+                    <div class="col"><div class="h2 mb-0">{{ $stats->cancelledCount }}</div><div class="text-secondary small">Đã hủy</div></div>
+                </div>
+                <hr>
+                <div class="d-flex justify-content-between">
+                    <span>Tổng giá trị đã mua (đơn hoàn tất, trừ hàng trả)</span>
+                    <strong>@money($stats->totalPurchased)</strong>
+                </div>
+                @if ($creditAccount)
+                    <div class="d-flex justify-content-between mt-1">
+                        <span>Công nợ hiện tại</span>
+                        <strong class="text-danger">@money($creditAccount->balance)</strong>
+                    </div>
+                @endif
+                @if ($stats->lastOrderedAt)
+                    <div class="small text-secondary mt-1">Đơn gần nhất: @datetime($stats->lastOrderedAt)</div>
+                @endif
+            </x-admin.card>
+
+            <x-admin.card title="Đơn hàng gần đây" class="mb-3">
+                <x-admin.table>
+                    <thead><tr><th>Mã đơn</th><th>Kênh</th><th>Tổng</th><th>Trạng thái</th><th>Thanh toán</th></tr></thead>
+                    <tbody>
+                        @forelse ($recentOrders as $o)
+                            <tr>
+                                <td><a href="{{ route('admin.orders.show', $o->id) }}"><code>{{ $o->code }}</code></a></td>
+                                <td>{{ $o->channel->value }}</td>
+                                <td>@money($o->grandTotal)</td>
+                                <td><span class="badge bg-{{ $o->status->badgeVariant() }}-lt">{{ $o->status->label() }}</span></td>
+                                <td><span class="badge bg-{{ $o->paymentStatus->badgeVariant() }}-lt">{{ $o->paymentStatus->label() }}</span></td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5" class="text-center text-secondary py-3">Chưa có đơn hàng.</td></tr>
+                        @endforelse
+                    </tbody>
+                </x-admin.table>
+                <div class="mt-2"><a href="{{ route('admin.orders.index', ['q' => $customer->phone ?? $customer->name]) }}">Xem tất cả đơn hàng</a></div>
+            </x-admin.card>
+
+            @if ($payments !== null)
+                <x-admin.card title="Lịch sử thanh toán" class="mb-3">
+                    <x-admin.table>
+                        <thead><tr><th>Mã phiếu</th><th>Mục đích</th><th>Phương thức</th><th class="text-end">Số tiền</th><th>Trạng thái</th><th>Ngày</th></tr></thead>
+                        <tbody>
+                            @forelse ($payments as $p)
+                                <tr>
+                                    <td><code>{{ $p->code }}</code></td>
+                                    <td>{{ $p->purpose->value }}</td>
+                                    <td>{{ $p->paymentMethodCode }}</td>
+                                    <td class="text-end">{{ $p->direction->value === 'OUT' ? '−' : '' }}@money($p->amount)</td>
+                                    <td><span class="badge bg-{{ $p->status->badgeVariant() }}-lt">{{ $p->status->label() }}</span></td>
+                                    <td class="small text-secondary">@datetime($p->paidAt)</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="6" class="text-center text-secondary py-3">Chưa có giao dịch.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </x-admin.table>
+                </x-admin.card>
+            @endif
+
+            @if ($ledger !== null)
+                <x-admin.card title="Lịch sử công nợ" class="mb-3">
+                    <x-admin.table>
+                        <thead><tr><th>#</th><th>Loại</th><th class="text-end">Số tiền</th><th class="text-end">Dư nợ</th><th>Ghi chú</th><th>Thời gian</th></tr></thead>
+                        <tbody>
+                            @forelse ($ledger as $t)
+                                <tr>
+                                    <td>{{ $t->sequenceNo }}</td>
+                                    <td>{{ $t->type->label() }}</td>
+                                    <td class="text-end">@money($t->amount)</td>
+                                    <td class="text-end">@money($t->balanceAfter)</td>
+                                    <td class="small">{{ $t->reason ?? '—' }}</td>
+                                    <td class="small text-secondary">@datetime($t->occurredAt)</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="6" class="text-center text-secondary py-3">Khách hàng chưa phát sinh công nợ.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </x-admin.table>
+                    @if (auth('admin')->user()?->can('credit.view'))
+                        <div class="mt-2"><a href="{{ route('admin.credit.show', $customer->id) }}">Quản lý công nợ khách hàng</a></div>
+                    @endif
+                </x-admin.card>
+            @endif
+
             <x-admin.card title="Lịch sử thay đổi nhóm khách hàng">
                 <x-admin.table>
                     <thead>

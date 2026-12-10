@@ -12,6 +12,12 @@ use Illuminate\Support\Facades\DB;
 
 class RolePermissionSeeder extends Seeder
 {
+    /** Permissions added in Phase 10, topped up on databases seeded earlier. */
+    private const PHASE_10_GRANTS = [
+        Role::CODE_MANAGER => ['promotion.manage', 'report.export', 'report.financial', 'slider.manage', 'setting.view'],
+        Role::CODE_ACCOUNTANT => ['report.export', 'report.financial'],
+    ];
+
     public function run(): void
     {
         $now = app(BusinessTime::class)->now();
@@ -43,6 +49,7 @@ class RolePermissionSeeder extends Seeder
             ['code' => 'pricing.view', 'module' => 'pricing', 'name' => 'Xem bảng giá'],
             ['code' => 'pricing.manage', 'module' => 'pricing', 'name' => 'Quản lý bảng giá'],
             ['code' => 'promotion.view', 'module' => 'promotion', 'name' => 'Xem khuyến mãi'],
+            ['code' => 'promotion.manage', 'module' => 'promotion', 'name' => 'Quản lý khuyến mãi'],
 
             // Inventory & Purchasing
             ['code' => 'inventory.view', 'module' => 'inventory', 'name' => 'Xem tồn kho'],
@@ -79,8 +86,12 @@ class RolePermissionSeeder extends Seeder
             // Reports, Slider, Setting
             ['code' => 'report.view', 'module' => 'report', 'name' => 'Xem báo cáo'],
             ['code' => 'reports.view', 'module' => 'report', 'name' => 'Xem báo cáo tổng hợp'],
+            ['code' => 'report.export', 'module' => 'report', 'name' => 'Xuất dữ liệu báo cáo (CSV)'],
+            ['code' => 'report.financial', 'module' => 'report', 'name' => 'Xem báo cáo tài chính (doanh thu, lợi nhuận, giá vốn)'],
             ['code' => 'slider.view', 'module' => 'slider', 'name' => 'Xem slider & banner'],
+            ['code' => 'slider.manage', 'module' => 'slider', 'name' => 'Quản lý slider, banner & nội dung nổi bật'],
             ['code' => 'setting.view', 'module' => 'setting', 'name' => 'Xem cài đặt'],
+            ['code' => 'setting.manage', 'module' => 'setting', 'name' => 'Chỉnh sửa cài đặt'],
         ];
 
         $permissionIdsByCode = [];
@@ -115,13 +126,13 @@ class RolePermissionSeeder extends Seeder
                     'customer.view', 'customer.update', 'customer.change_group', 'customers.manage',
                     'category.view', 'category.manage', 'brand.view', 'brand.manage',
                     'product.view', 'products.view', 'products.create', 'products.update',
-                    'pricing.view', 'pricing.manage', 'promotion.view',
+                    'pricing.view', 'pricing.manage', 'promotion.view', 'promotion.manage',
                     'inventory.view', 'inventory.receipt.create', 'inventory.receipt.post', 'inventory.adjust.create', 'inventory.adjust.post', 'inventory.convert', 'purchase.view', 'purchase.manage',
                     'order.view', 'orders.view', 'orders.update', 'order.confirm', 'order.process', 'order.ship', 'order.complete', 'order.cancel',
                     'payment.view', 'payment.record', 'payment.refund',
                     'credit.view', 'credit.manage', 'credit.enable_customer', 'credit.record_payment', 'credit.adjust', 'credit.reverse', 'credit.write_off',
                     'pos.sell', 'pos.discount',
-                    'report.view', 'reports.view', 'slider.view',
+                    'report.view', 'reports.view', 'report.export', 'report.financial', 'slider.view', 'slider.manage', 'setting.view',
                 ],
             ],
             [
@@ -148,7 +159,7 @@ class RolePermissionSeeder extends Seeder
                 'description' => 'Theo dõi thanh toán, công nợ và báo cáo tài chính.',
                 'is_system' => true,
                 'permissions' => [
-                    'customer.view', 'order.view', 'orders.view', 'payment.view', 'credit.view', 'credit.manage', 'report.view', 'reports.view',
+                    'customer.view', 'order.view', 'orders.view', 'payment.view', 'credit.view', 'credit.manage', 'report.view', 'reports.view', 'report.export', 'report.financial',
                 ],
             ],
         ];
@@ -179,6 +190,18 @@ class RolePermissionSeeder extends Seeder
 
                 if ($rows !== []) {
                     DB::table('role_permissions')->insert($rows);
+                }
+            } else {
+                // Roles that already exist keep their edits; only grants introduced in Phase 10
+                // are added when missing (never removed).
+                foreach (self::PHASE_10_GRANTS[$roleDef['code']] ?? [] as $code) {
+                    if (isset($permissionIdsByCode[$code])) {
+                        DB::table('role_permissions')->insertOrIgnore([
+                            'role_id' => $role->id,
+                            'permission_id' => $permissionIdsByCode[$code],
+                            'created_at' => $now,
+                        ]);
+                    }
                 }
             }
         }

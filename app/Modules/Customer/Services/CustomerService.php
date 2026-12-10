@@ -14,6 +14,7 @@ use App\Modules\Customer\Enums\CustomerStatus;
 use App\Modules\Customer\Events\CustomerGroupChanged;
 use App\Modules\Customer\Events\CustomerRegistered;
 use App\Modules\Customer\Models\Customer;
+use App\Modules\Customer\Models\CustomerAddress;
 use App\Modules\Customer\Models\CustomerGroup;
 use App\Modules\Customer\Models\CustomerGroupHistory;
 use App\Shared\Audit\AuditLogger;
@@ -22,6 +23,7 @@ use App\Shared\Sequences\SequenceGenerator;
 use App\Shared\Support\BusinessTime;
 use App\Shared\Support\TextFolder;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Event;
 
 final class CustomerService implements CustomerAccountService, CustomerDirectory
@@ -98,6 +100,49 @@ final class CustomerService implements CustomerAccountService, CustomerDirectory
             ->map(fn (Customer $customer): CustomerData => $this->toCustomerData($customer))
             ->values()
             ->all();
+    }
+
+    public function paginate(array $filters = [], int $perPage = 20): LengthAwarePaginator
+    {
+        $query = Customer::query()
+            ->with('group')
+            ->where('is_walk_in', false)
+            ->orderByDesc('id');
+
+        $search = isset($filters['q']) ? trim((string) $filters['q']) : '';
+        if ($search !== '') {
+            $folded = TextFolder::fold($search);
+            $addressIds = $filters['address_customer_ids'] ?? [];
+            $query->where(function ($q) use ($folded, $search, $addressIds): void {
+                $q->where('search_name', 'like', "%{$folded}%")
+                    ->orWhere('phone', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%")
+                    ->orWhere('code', 'like', "%{$search}%")
+                    ->orWhereIn('id', CustomerAddress::query()
+                        ->select('customer_id')
+                        ->where(function ($a) use ($search): void {
+                            $a->where('address_line', 'like', "%{$search}%")
+                                ->orWhere('ward', 'like', "%{$search}%")
+                                ->orWhere('district', 'like', "%{$search}%")
+                                ->orWhere('province', 'like', "%{$search}%");
+                        }));
+                if ($addressIds !== []) {
+                    $q->orWhereIn('id', $addressIds);
+                }
+            });
+        }
+
+        if (! empty($filters['group_id'])) {
+            $query->where('customer_group_id', (int) $filters['group_id']);
+        }
+
+        if (! empty($filters['status'])) {
+            $query->where('status', (string) $filters['status']);
+        }
+
+        return $query->paginate(max(1, min($perPage, 100)))
+            ->withQueryString()
+            ->through(fn (Customer $customer): CustomerData => $this->toCustomerData($customer));
     }
 
     /**

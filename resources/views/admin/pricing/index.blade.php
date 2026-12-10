@@ -43,7 +43,7 @@
                                 </td>
                                 <td class="small text-secondary">
                                     @if ($list->startsAt || $list->endsAt)
-                                        {{ $list->startsAt ? $list->startsAt->format('d/m/Y') : '—' }} → {{ $list->endsAt ? $list->endsAt->format('d/m/Y') : 'Không giới hạn' }}
+                                        {{ $list->startsAt ? app(\App\Shared\Support\BusinessTime::class)->formatDateTime($list->startsAt, 'd/m/Y H:i') : '—' }} → {{ $list->endsAt ? app(\App\Shared\Support\BusinessTime::class)->formatDateTime($list->endsAt, 'd/m/Y H:i') : 'Không giới hạn' }}
                                     @else
                                         Không giới hạn
                                     @endif

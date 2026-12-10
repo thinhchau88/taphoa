@@ -2,6 +2,24 @@
 
 Significant changes per phase. Newest first.
 
+## Phase 10 — Admin Management, Dashboard & Reporting (2026-12-10)
+
+### Added
+- **Navigation:** admin menu regrouped (dashboard/POS, sales, goods, stock and purchasing, finance, content and system), filtered by permission.
+- **Customers:** search by name, phone, email, code, saved and order delivery addresses; group/status filters; statistics, total purchased, payment history, debt history.
+- **Orders:** All/Online/POS/Cancelled tabs, filters (code, customer, source, status, payment status, date range), cancellation details.
+- **Pricing admin:** default price list per group, validity periods in shop time, price history per unit. Fix: re-pricing within one second.
+- **Settings:** admin page with validation and audit (`setting.manage`).
+- **Promotions:** percent/fixed, order/product/category scope, customer groups, minimum order, period, usage limits, stacking rules, usage recording and revert on cancellation.
+- **Content:** slider and banner CRUD with validated uploads and scheduling; featured categories and products.
+- **Report module:** dashboard, 10 financial and 6 inventory reports, streamed CSV export with permission checks, audit and formula-injection protection.
+- **Documentation:** `admin-management.md`, `dashboard.md`, `reporting.md`, `promotion-management.md`.
+- **Tests:** 145 total, including `AdminRouteGuardTest` (every admin/POS route needs the admin guard and a permission).
+
+### Database
+- Created: `promotion_targets`, `promotion_customer_groups`, `promotion_usages`, `banners`. Extended `promotions` and `products` (`featured_sort_order`).
+- Permissions added: `promotion.manage`, `report.export`, `report.financial`, `slider.manage`, `setting.manage`.
+
 ## Phase 9 — Customer E-Commerce Website (2026-12-09)
 
 ### Added
