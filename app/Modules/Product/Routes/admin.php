@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Modules\Product\Http\Controllers\Admin\AttributeController;
+use App\Modules\Product\Http\Controllers\Admin\ProductController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware(['auth:admin', 'active.account'])->group(function (): void {
+    Route::get('products', [ProductController::class, 'index'])
+        ->middleware('permission:products.view')
+        ->name('products.index');
+
+    Route::get('products/create', [ProductController::class, 'create'])
+        ->middleware('permission:products.create')
+        ->name('products.create');
+
+    Route::post('products', [ProductController::class, 'store'])
+        ->middleware('permission:products.create')
+        ->name('products.store');
+
+    Route::get('products/{productId}/edit', [ProductController::class, 'edit'])
+        ->middleware('permission:products.update')
+        ->name('products.edit');
+
+    Route::put('products/{productId}', [ProductController::class, 'update'])
+        ->middleware('permission:products.update')
+        ->name('products.update');
+
+    Route::delete('products/{productId}', [ProductController::class, 'destroy'])
+        ->middleware('permission:products.update')
+        ->name('products.destroy');
+
+    Route::post('products/{productId}/variants', [ProductController::class, 'storeVariant'])
+        ->middleware('permission:products.update')
+        ->name('products.variants.store');
+
+    Route::post('products/{productId}/variants/generate', [ProductController::class, 'generateVariants'])
+        ->middleware('permission:products.update')
+        ->name('products.variants.generate');
+
+    Route::delete('products/{productId}/variants/{variantId}', [ProductController::class, 'destroyVariant'])
+        ->middleware('permission:products.update')
+        ->name('products.variants.destroy');
+
+    Route::delete('products/{productId}/images/{imageId}', [ProductController::class, 'destroyImage'])
+        ->middleware('permission:products.update')
+        ->name('products.images.destroy');
+
+    // Dynamic attributes
+    Route::get('attributes', [AttributeController::class, 'index'])
+        ->middleware('permission:products.view')
+        ->name('attributes.index');
+
+    Route::post('attributes', [AttributeController::class, 'store'])
+        ->middleware('permission:products.create')
+        ->name('attributes.store');
+
+    Route::post('attributes/{attributeId}/values', [AttributeController::class, 'addValue'])
+        ->middleware('permission:products.update')
+        ->name('attributes.values.store');
+
+    Route::delete('attributes/{attributeId}/values/{valueId}', [AttributeController::class, 'removeValue'])
+        ->middleware('permission:products.update')
+        ->name('attributes.values.destroy');
+
+    Route::delete('attributes/{attributeId}', [AttributeController::class, 'destroy'])
+        ->middleware('permission:products.update')
+        ->name('attributes.destroy');
+});

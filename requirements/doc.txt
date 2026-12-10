@@ -1,0 +1,35 @@
+tôi muốn xây dựng hệ thống bán hàng tạp hóa. hệ thống gồm có chức năng sau:
+Phân hệ user
+- đăng nhập, đăng ký cho user
+- trang chủ: 
++ hiển thị các sản phẩm theo danh mục nổi bật được thiết lập từ admin.
++ slide: hiển thị các sản phẩm nổi bật, các chương trình khuyến mãi của hệ thống, quảng cáo....
+- trang tìm kiếm:
++ cho phép user tìm kiếm các sản phẩm theo danh mục, theo giá, theo nhãn hiệu, theo chủng loại...
+- trang chi tiết sản phẩm: hiển thị thông tin của sản phẩm như hình ảnh, giá cả, thông tin
+- trang giỏ hàng: cho phép user thêm sản phẩm vào giỏ hàng với số lượng được lựa chọn
+- trang thanh toán: user tiến hành thanh toán bằng các phương thức như tiền mặt, momo, zalo pay chuyển khoản ngân hàng hoặc nợ
+- trang quản lý thông tin user:
++ user cập nhật các thông tin cá nhân
++ quản lý lịch sử mua sắm
++ quản lý trạng thái đơn hàng
++ quản lý level user, user sẽ gồm 2 level là khách lẻ và khách sỉ. Tùy thuộc level mà giá sản phẩm sẽ khác nhau
+
+Phân hệ admin:
+- đăng nhập vào admin, quản lý tài khoản admin như số điện thoai, email, mật khẩu. admin là quyền cao nhất
+- quản lý tài khoản user: chi tiết thông tin user, thống kê user đã mua bao nhiêu đơn hàng, tìm kiếm user theo tên, số điện thoại, địa chỉ...
+- quản lý tài khoản manager: thêm các manager vào hệ thống, phân quyền cho manager
+- quản lý đơn hàng, theo dõi đơn hàng: tìm kiếm theo mã đơn hàng, theo range ngày, theo tên user hoặc số điện thoại
+- khi một đơn hàng được tiến hành thanh toán thành công, sẽ thông báo đồng thời cho admin qua zalo và email
+- quản lý danh mục sản phẩm (category)
+- quản lý sản phẩm: giá gốc, giá bản, hình ảnh, số lượng, ngày vào kho, mô tả, hạn sử dụng. Ngoài ra có thể thêm động các thuộc tính tùy chọn cho từng sản phẩm khác nhau như hương vị, màu sắc, kích thước.
+- quản lý doanh thu, quản lý lợi nhuận dựa trên giá gốc và giá bán
+- quản lý slider phía user
+
+Là một master bussiness analytics và senior developer, senior designer
+Hãy giúp tôi phân tích hệ thống này, thiết kế DB, thiết kế cấu trúc source code.
+Tổng hợp và viết prompt chính xác, chi tiết. Tôi sẽ dùng prompt này để nhờ Claude code thực hiện
+Với yêu cầu sẽ sử dụng BE là PHP, FE blade PHP + jquery, javascript, DB là Mysql
+Yêu cầu PHP sử dụng laravel với patern rõ ràng, dễ dàng bảo trì, dễ dàng mở rộng khi cần thiết
+Design tôi đã có sẵn, dựa vào design để tạo website, toàn bộ design tôi đã để trong thư mục images
+Admin cần có cấu trúc rõ ràng, dễ sử dụng

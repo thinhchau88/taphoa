@@ -1,0 +1,201 @@
+# Changelog
+
+Significant changes per phase. Newest first.
+
+## Phase 9 — Customer E-Commerce Website (2026-12-09)
+
+### Added
+- **Storefront modules:** `Slider` (`SliderService`), `Promotion` (`PromotionService`), `Cart` (`CartService` with persistent guest & customer carts and automatic merge on login), and `CustomerAddressService` (`CustomerAddressBook`).
+- **Storefront Catalog & Pages:** `HomeController` (DB sliders, featured categories, promotions, featured & latest products), `CatalogController` (server-side filtering by keyword/category/brand/price/attributes, sorting, pagination, SEO meta & canonical URLs), `CartController`, `CheckoutController` (shared `SaleCheckout`, COD, Bank Transfer, MoMo, ZaloPay, authorized Credit), `OrderTrackingController`, and `PageController`.
+- **Customer Account:** Extended `AccountController` with address book CRUD, order history, order detail, payment history, and `PENDING` order cancellation.
+- **Documentation:** `docs/frontend-implementation.md`, `docs/checkout-workflow.md`, `docs/seo.md`.
+- **Tests:** `CustomerEcommerceTest` (70 tests, 454 assertions total).
+
+### Database
+- Created: `carts`, `cart_items`, `customer_addresses`, `sliders`, `promotions`.
+- Seeded: `StorefrontSeeder` (default sliders and `CHAO2026` promotion).
+
+## Phase 8 — POS System Implementation (2026-12-09)
+
+### Added
+- **POS module (`POS`):** `PosCatalogService` (name/SKU/barcode/category search with stock & customer pricing), `PosCustomerService` (customer search + group/price-list/debt), `PosCartService` (server-recalculated cart via `SaleCheckout::quote()`), `PosCheckoutService` (cash, bank transfer, MoMo, ZaloPay, credit, split/partial payments via shared `SaleCheckout::placePosOrder()`), and `PosOrderHistoryService`.
+- **POS Terminal & History UI:** Fast AJAX terminal (`/pos`), POS order list & detail (`/pos/orders`), browser-printable `@media print` receipt (`/pos/orders/{id}/receipt`), and authorized POS order cancellation restoring inventory (`POST /pos/orders/{id}/cancel`).
+- **Order state machine:** Allowed authorized cancellation of `COMPLETED` `POS` orders in `OrderStateMachine`.
+- **Permissions:** Added `pos.discount` to `RolePermissionSeeder` (assigned to `MANAGER` and `SUPER_ADMIN`).
+- **Documentation:** `docs/pos-management.md`.
+- **Tests:** `PosSystemTest` (68 tests, 415 assertions total).
+
+## Phase 7 — Sales, Order, Payment & Credit Core (2026-12-08)
+
+### Added
+- **Shared Sales module (`Sales`):** `SaleQuoteService`, `PlaceOnlineOrderAction`, `PlacePosOrderAction`, `OrderWorkflowCoordinator`, `SalesCoordinator` (`SaleCheckout`), enforcing authoritative server-side pricing and stock reservation/issue for both ONLINE and POS.
+- **Order module (`Order`):** Unified `orders`, `order_items`, `order_item_allocations`, `order_status_histories` with full customer/group/price-list/address/product/cost snapshots, 4 independent status dimensions, `OrderStateMachine`, and admin UI (`/admin/orders`).
+- **Payment module (`Payment`):** Provider-independent `PaymentService`, `GatewayCallbackService`, `HmacSignatureVerifier`, `MomoGateway`, `ZaloPayGateway`, IPN webhook (`POST /webhooks/payments/{gateway}/ipn`), partial/mixed payments, `Refund` obligations & payouts, and admin UI (`/admin/payments`).
+- **Credit module (`Credit`):** Immutable credit ledger (`CreditService` / `CreditLedger`) with `DEBIT`, `CREDIT`, `ADJUSTMENT`, `REVERSAL`, `WRITE_OFF`, `customer_credit_accounts`, `customer_debts`, `credit_allocations`, no credit limit blocking, and admin UI (`/admin/credit`).
+- **Customer module:** Added `CustomerAccountService::setCreditEnabled()` with walk-in guard and audit logging.
+- **Documentation:** `docs/sales-architecture.md`, `docs/order-management.md`, `docs/payment-management.md`, `docs/order-state-machine.md`, `docs/financial-workflows.md`, updated `docs/credit-management.md`.
+- **Tests:** `SalesOrderPaymentCreditTest` (65 tests, 375 assertions total).
+
+### Database
+- Created: `orders`, `order_items`, `order_item_allocations`, `order_status_histories`, `payment_methods`, `payments`, `payment_gateway_transactions`, `payment_gateway_callbacks`, `refunds`, `customer_credit_accounts`, `customer_debts`, `credit_transactions`, `credit_allocations`.
+- Seeded: `PaymentMethodSeeder` (`CASH`, `COD`, `BANK_TRANSFER`, `MOMO`, `ZALOPAY`, `CREDIT`); updated `RolePermissionSeeder` with order, payment, and credit permissions.
+
+## Phase 6 — Inventory & Supplier Management (2026-12-08)
+
+### Added
+- **Single Default Warehouse:** `WarehouseService` (`WarehouseDirectory`) resolving the single seeded active warehouse (`MAIN`); no multi-warehouse UI.
+- **Supplier & Purchase Order module:** `Supplier`, `PurchaseOrder`, `PurchaseOrderItem` with CRUD, status workflow (`DRAFT`, `ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CANCELLED`), and admin UI (`/admin/suppliers`, `/admin/purchase-orders`).
+- **Inventory & Goods Receipt module:** `GoodsReceiptService` (`GoodsReceiptPort`) creating `inventory_batches`, `inventory_batch_balances`, `inventory_stocks`, `inventory_transactions`, and `product_cost_histories` on receipt posting, updating PO received quantities and statuses.
+- **FEFO Allocation & Reservations:** `StockAllocationService` (`StockAllocator`) with `SELECT ... FOR UPDATE` row locking, earliest valid expiry priority, expired-batch rejection, configurable/explicit fallback to batches without expiration dates, non-negative stock enforcement, and idempotent reservation/release/commit (`inventory_reservations` using `reference_type`/`reference_id` for future order integration).
+- **Stock Adjustments & Alerts:** `StockAdjustmentService` (`StockAdjustmentPort`) with draft -> confirm (`post`) workflow, reserved-stock protection, `AuditLogger` trail, and `InventoryQueryService` (`StockQuery`) for overview, batch balances, transaction ledger, low-stock alerts, and expiry alerts (`/admin/inventory/*`, `/admin/goods-receipts/*`, `/admin/stock-adjustments`).
+- **Documentation:** `docs/inventory-management.md`, `docs/fefo-rules.md`, `docs/purchase-management.md`, `docs/stock-workflows.md`.
+- **Tests:** `InventoryAndSupplierTest` (61 tests, 319 assertions total).
+
+### Database
+- Created: `suppliers`, `purchase_orders`, `purchase_order_items`, `inventory_batches`, `inventory_batch_balances`, `inventory_stocks`, `inventory_transactions`, `goods_receipts`, `goods_receipt_items`, `inventory_reservations`, `stock_adjustments`, `stock_adjustment_items`, `product_cost_histories`.
+- Seeded: updated `RolePermissionSeeder` with `inventory.receipt.post`, `inventory.adjust.create`, `inventory.adjust.post`, `purchase.manage`.
+
+## Phase 5 — Product Catalog & Pricing (2026-12-07)
+
+### Added
+- **Category module:** hierarchical tree (`depth`, materialised `path`), parent/child cycle guard, image upload, unique slug, featured status & sort order, SEO fields, admin CRUD (`/admin/categories`).
+- **Brand module:** brand CRUD (`/admin/brands`), unique slug, logo upload, active/sort order.
+- **Product module:** `Product`, `ProductVariant`, `ProductVariantUnit`, `ProductBarcode`, `ProductImage`, `Unit`, `Attribute`, `AttributeValue`, `ProductAttribute`, `ProductAttributeValue`, `ProductVariantAttributeValue`. Every product automatically gets at least one sellable variant (default variant for simple products); supports dynamic attributes, Cartesian variant generation, unique SKUs and barcodes, admin CRUD & filters (`/admin/products`, `/admin/attributes`).
+- **Pricing module & CustomerGroup CRUD:** `PriceListItem`, `PricingService` (`PriceResolver`, `PriceListDirectory`) as single source of truth supporting arbitrary customer groups, quantity tiers, effective periods, monotonic tier validation, overlap prevention, append-only price history, and strict missing-price/expired-list behavior without silently falling back to another group. Added `CustomerGroupController` (`/admin/customer-groups`) and `PriceListController` (`/admin/price-lists`).
+- **Storefront catalog foundation:** `StorefrontCatalogService` (`StorefrontCatalogQuery`) in `Sales` composing `ProductCatalog` and `PriceResolver`.
+- **Shared helper:** `BusinessTime::fromDisplay()` for parsing display-timezone inputs into UTC.
+- **Documentation:** `docs/product-management.md`, `docs/product-variants.md`, `docs/pricing-rules.md`, `docs/pricing-service.md`.
+- **Tests:** `ProductCatalogTest`, `PricingServiceTest` (57 tests, 277 assertions total).
+
+### Database
+- Created: `categories`, `brands`, `units`, `attributes`, `attribute_values`, `products`, `product_attributes`, `product_attribute_values`, `product_variants`, `product_variant_attribute_values`, `product_variant_units`, `product_barcodes`, `product_images`, `price_list_items`.
+- Seeded: `UnitSeeder` (`CAI`, `CHAI`, `LON`, `GOI`, `HOP`, `LOC`, `THUNG24`, `KG`); updated `RolePermissionSeeder` with `category.manage`, `brand.manage`, `pricing.manage`.
+
+## Phase 4 — Authentication & Authorization (2026-12-07)
+
+### Added
+- **Guards & brokers** (`config/auth.php`, `bootstrap/app.php`): separate `customer` and `admin` session guards and password reset brokers; area-aware guest/user redirects; `active.account` (`EnsureActiveAccount`) and `permission` (`EnsureAdminPermission`) middleware.
+- **Shared contract:** `App\Shared\Contracts\AuthorizableAdmin` so `Role` evaluates super-admin authority without violating module boundaries.
+- **Role module:** `Role`, `Permission`, `RolePermissionService` (cached per-admin permissions with automatic invalidation), `RolePolicy`, `RoleController`, `RoleServiceProvider`, admin routes and views (`/admin/roles`).
+- **Admin module:** `Admin` (name, email, phone, password, avatar, status, last login), `AdminStatus`, `AdminManagementService` (manager CRUD, activation/deactivation, role assignment, own profile & password change, super-admin protection), `AdminPolicy`, `DashboardController`, `ManagerController`, `ProfileController`, admin routes and views (`/admin`, `/admin/admins`, `/admin/profile`).
+- **Customer module:** `Customer`, `CustomerStatus`, `CustomerGroupHistory`, `CustomerService` (registration defaulting to `RETAIL`, profile/password updates, admin-only group change with mandatory reason and audit trail), `CustomerPolicy`, storefront `AccountController` (`/account`), admin `CustomerController` (`/admin/customers`).
+- **Auth module:** `AuthLoginLog`, `AuthGuard`, `CustomerAuthService`, `AdminAuthService` (login by email or phone, rate limiting 5/60s, session regeneration, active-status check, password reset), storefront & admin auth controllers and views.
+- **Documentation:** `docs/authentication.md`, `docs/authorization.md`, `docs/roles-and-permissions.md`.
+- **Tests:** `CustomerAuthenticationTest`, `AdminAuthenticationTest`, `AuthorizationAndCustomerGroupTest` (50 tests, 234 assertions total).
+
+### Database
+- Created: `admins`, `roles`, `permissions`, `role_permissions`, `admin_roles`, `admin_password_reset_tokens`, `customer_password_reset_tokens`, `auth_login_logs`, `customers`, `customer_group_histories`.
+- Connected foreign keys on `settings.updated_by_admin_id` and `price_lists.created_by_admin_id` to `admins.id`.
+- Seeded: `RolePermissionSeeder` (5 system roles + permission catalogue), `AdminSeeder` (initial super admin `admin@taphoa.local`), `CustomerSeeder` (system walk-in customer `WALKIN`).
+
+## Phase 3 — Laravel Project Foundation (2026-12-05)
+
+### Added
+- Laravel 12.75 application in the project root (PHP 8.2.12), with `.env.example`, `.gitignore` and an initialised git repository (nothing committed).
+- **Module foundation:** 21 module directories under `app/Modules`; `config/modules.php`; `ModulesServiceProvider`, which registers a module's provider when it exists and mounts its `Routes/{storefront,admin,pos,webhook}.php` files.
+- **Shared kernel** (`app/Shared`): `Money` (integer đồng, half-up rounding, proportional share, exact allocation, VND formatting), `BusinessTime` (UTC storage, shop-time display and business dates), `TextFolder` (Vietnamese accent folding), `BusinessException`, `ApiResponse` (JSON envelope), `AssignRequestId` middleware, `SequenceGenerator` (document codes), `AuditLogger`, `HealthController`; Blade directives `@money`, `@datetime`, `@date`.
+- **Setting module:** `SettingReader` contract, cached database implementation with typed and encrypted values, store profile shared with both layouts.
+- **Models:** `Setting`, `Warehouse`, `PriceList`, `CustomerGroup`.
+- **Configuration:** `config/shop.php` (display time zone, currency, formats), `config/navigation.php` (admin and storefront menus), dedicated `payments` and `inventory` log channels, UTC database session.
+- **Frontend:** Vite with two bundles (storefront, admin); jQuery; storefront stylesheet implementing the design system from the screenshots; Tabler-based admin theme; self-hosted Be Vietnam Pro and Barlow Condensed fonts and Tabler Icons.
+- **Views:** `<x-layouts.storefront>`, `<x-layouts.admin>`; 10 storefront and 11 admin components (breadcrumb/page header, alert, flash, button, input, select, textarea, checkbox, table, modal, card); placeholder home page; component preview pages; 404 and 500 pages.
+- **Routes:** `/`, `/health`, `/up`, and `/ui-kit/storefront`, `/ui-kit/admin` (local and testing only).
+- **Quality:** Laravel Pint, Larastan level 6 (`phpstan.neon`), PHPUnit suites Unit, Feature and Architecture (39 tests), Composer scripts `format`, `format:check`, `analyse`, `test`, `check`, `dev`, `setup`.
+- **Language:** Vietnamese framework translations (`lang/vi`), locale `vi`.
+- **Documentation:** `README.md`, `docs/installation.md`.
+
+### Database
+- Created: `settings`, `audit_logs`, `idempotency_keys`, `document_sequences`, `warehouses`, `price_lists`, `customer_groups`; framework tables `sessions`, `cache`, `cache_locks`, `jobs`, `job_batches`, `failed_jobs`.
+- Constraints as designed: single base price list and single registration-default group through generated columns; price list period check; restricting foreign key from customer groups to price lists.
+- Seeded: default warehouse `MAIN`; price lists `RETAIL` (base) and `WHOLESALE`; customer groups `RETAIL` and `WHOLESALE`; 14 initial settings.
+- Not created: the default Laravel `users` and `password_reset_tokens` tables (account tables come with authentication).
+
+### Changed
+- **Timestamps are stored in UTC** and displayed in `Asia/Ho_Chi_Minh` (Phase 3 instruction). This replaces the local-time storage proposed in Phase 2; `architecture.md` (technology table, ADR-10) and `database-design.md` §3 were updated. Business dates remain stored `DATE` columns, computed in the shop time zone.
+- `architecture.md`: module mechanism described as implemented (one registrar instead of a mandatory provider per module); shared kernel folders listed as built.
+- `architecture-diagrams/07-deployment.md`: time zone requirement.
+- `PROJECT_PROGRESS.md`: Phase 2 marked approved; Phase 3 recorded.
+
+### Removed from the Laravel skeleton
+- `User` model, factory and migration; welcome page; Tailwind and axios; Laravel Sail and Pail (not used on this stack).
+
+### Environment
+- Development database is XAMPP's MariaDB 10.4.32 (databases `taphoa`, `taphoa_test`). MySQL 8 remains the target.
+
+## Phase 2 correction — Product units, multi-unit inventory and unit conversion (2026-11-28)
+
+Documentation only. No application code, no migrations, no database changes.
+
+### Why
+The first Phase 2 design converted all stock into one base unit per variant. The business requires packaging units that are stocked, received, sold and counted independently, with explicit conversion between them, and whole-number quantities.
+
+### Schema changes (79 → 82 business tables)
+- **Added** `inventory_batch_balances` — stock per batch and unit: on hand, reserved, total cost.
+- **Added** `stock_conversions`, `stock_conversion_items` — immutable conversion documents with both units, quantities, factors, cost moved, batch, user, reason, idempotency key and reversal link.
+- **Changed** `inventory_batches` — no longer holds quantities or unit cost.
+- **Changed** `inventory_stocks` — one row per variant and unit (was per variant).
+- **Changed** `inventory_transactions` — records unit, balance, factor at the time, basis quantity change and cost change; new types `CONVERT_OUT`, `CONVERT_IN`.
+- **Changed** `inventory_reservations`, `order_item_allocations` — in the unit of the order line, linked to the unit balance; allocations record cost taken and cost returned.
+- **Changed** `product_variant_units` — integer factor, `is_basis` reconciliation flag (replaces `is_base`), optional SKU, reference purchase cost, floor price.
+- **Changed** `units` — symbol added.
+- **Changed** `goods_receipt_items`, `purchase_order_items`, `stock_adjustment_items`, `product_cost_histories` — per unit, whole quantities; receipt cost kept per received unit.
+- **Changed** `order_items`, `order_return_items`, `cart_items`, `price_list_items` — whole quantities; `basis_quantity` replaces `base_quantity` and is for reconciliation only.
+- **Changed** `daily_product_sales_summaries` — grain is the selling unit.
+- **Removed** `products.base_unit_id`, `products.allow_fractional_quantity`, `product_variants.min_sale_price` (moved to the unit); all `DECIMAL(12,3)` quantity columns are now integers.
+
+### Documents updated
+- Regenerated: `data-dictionary.md`, `database-indexes.md`, `database-erd.md`.
+- Rewritten: `inventory-lifecycle.md` (unit balances, cost rule, conversion, reversal, FEFO per unit, five worked examples).
+- Revised: `database-design.md`, `order-lifecycle.md`, `financial-calculations.md`, `architecture.md` (ADR-05 and ADR-06 revised, ADR-15 added), `module-responsibilities.md`, architecture diagrams 01, 03, 04, 06 and README.
+- Added: `architecture-diagrams/08-stock-conversion-sequence.md`.
+- Brought in line (Phase 1 documents): `business-rules.md` (BR-PV-2, 7–10; BR-IN-2, 5, 7, 9–11; BR-FE-2, 4, 8; BR-CO-2–4; D-09 and D-10 marked decided), `requirements.md` (AD-53, AD-54, AD-76, CW-36, POS-15), `mvp-scope.md`, `business-workflows.md` §5.
+
+### Decisions recorded
+- D-09 and D-10 are decided by the project owner (no longer recommendations).
+- The system never converts stock silently; a shortage in the requested unit requires an explicit conversion first.
+
+## Phase 2 — Database Design & System Architecture (2026-11-28)
+
+Documentation only. No application code, no migrations, no database changes.
+
+### Added
+- `docs/database-design.md` — conventions, deletion strategy, sources of truth, critical structures (pricing, inventory, orders, payments, credit), concurrency rules, seed data, requirement coverage, open questions.
+- `docs/data-dictionary.md` — all 79 business tables with every column, type, nullability, default and meaning.
+- `docs/database-indexes.md` — primary keys, unique constraints, indexes with their purpose, foreign keys with delete behaviour, check constraints.
+- `docs/database-erd.md` — seven Mermaid ERD diagrams.
+- `docs/architecture.md` — technology decisions, source structure, layer rules, module boundaries, events, jobs, authorisation, transactions, testing strategy, ADR list.
+- `docs/module-responsibilities.md` — responsibilities, owned tables, public contracts, dependencies and events of the 21 modules and the shared kernel.
+- `docs/financial-calculations.md` — revenue, COGS, gross profit, collected amount, receivables, refunds, payment status, with a worked example.
+- `docs/order-lifecycle.md`, `docs/payment-lifecycle.md`, `docs/inventory-lifecycle.md`, `docs/credit-management.md` — step-by-step lifecycles with the tables written at each step.
+- `docs/architecture-diagrams/` — module dependencies, request flow, online order, POS checkout, payment callback, events and jobs, deployment.
+
+### Changed
+- `docs/PROJECT_PROGRESS.md` — Phase 1 marked approved; Phase 2 recorded.
+
+### Design decisions recorded
+- Phase 1 recommendations for open decisions D-03 to D-13 applied to the schema, pending confirmation.
+- Pack units modelled as `product_variant_units`; prices and barcodes attach to the selling unit, stock to the variant.
+- Receivables (`customer_debts`) may exist without an order, for opening balances.
+- ADR-01 to ADR-14 (see `architecture.md` §17).
+
+## Phase 1 — Business Analysis & Design Analysis (2026-11-28)
+
+Documentation only. No application code, no database changes.
+
+### Added
+- `docs/requirements.md` — functional requirements for the customer website, administration and POS, plus non-functional requirements and out-of-scope list.
+- `docs/business-rules.md` — business rules for customer groups, pricing, tiers, variants, batches, FEFO, order/payment/inventory/debt statuses, online and POS lifecycles, payments, partial payment, credit ledger, cancellation, revenue, COGS, gross profit, returns; 15 assumptions and 16 open decisions.
+- `docs/business-workflows.md` — Mermaid diagrams: system context, customer order, POS, payment, inventory, customer credit, and supporting flows.
+- `docs/design-inventory.md` — inventory of the six files in `images/` with dimensions and contents.
+- `docs/design-analysis.md` — design system (sampled colours, typography, layout, components), scope mapping, proposals for missing screens.
+- `docs/module-analysis.md` — module responsibilities, data ownership, dependency rules, circular-dependency risks, shared services, cross-module operations.
+- `docs/mvp-scope.md` — release classification of all features.
+- `docs/PROJECT_PROGRESS.md` — progress tracker.
+- `docs/CHANGELOG.md` — this file.
+
+### Decisions recorded
+- MySQL 8 as database engine; Vietnamese interface; VND (confirmed by the project owner).
+- Laravel 12 selected for PHP 8.2.12 (to be applied when the application is initialised).
+
+### Environment findings
+- PHP 8.2.12, Composer 2.3.10, MariaDB 10.4.32 (XAMPP), Node 22.14.0, npm 10.9.2, Git 2.37.3.

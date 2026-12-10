@@ -1,0 +1,33 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Modules\Auth\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Auth\Http\Requests\ForgotPasswordRequest;
+use App\Modules\Auth\Services\AdminAuthService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Password;
+use Illuminate\View\View;
+
+final class ForgotPasswordController extends Controller
+{
+    public function __construct(
+        private readonly AdminAuthService $auth,
+    ) {}
+
+    public function show(): View
+    {
+        return view('admin.auth.forgot-password');
+    }
+
+    public function store(ForgotPasswordRequest $request): RedirectResponse
+    {
+        $status = $this->auth->sendResetLink((string) $request->validated('email'));
+
+        return $status === Password::RESET_LINK_SENT
+            ? back()->with('status', trans($status))
+            : back()->withInput($request->only('email'))->withErrors(['email' => trans($status)]);
+    }
+}

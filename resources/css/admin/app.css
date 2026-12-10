@@ -1,0 +1,43 @@
+/*
+ | Back-office stylesheet: Tabler (Bootstrap 5) with the shop's brand colour
+ | and the same Vietnamese-capable font as the storefront.
+ */
+
+@import '@fontsource/be-vietnam-pro/400.css';
+@import '@fontsource/be-vietnam-pro/500.css';
+@import '@fontsource/be-vietnam-pro/600.css';
+@import '@tabler/core/dist/css/tabler.min.css';
+@import '@tabler/icons-webfont/dist/tabler-icons.min.css';
+
+:root,
+[data-bs-theme='light'] {
+    --tblr-font-sans-serif: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --tblr-primary: #064c50;
+    --tblr-primary-rgb: 6, 76, 80;
+    --tblr-primary-darken: #053b3e;
+    --tblr-link-color: #064c50;
+    --tblr-link-color-rgb: 6, 76, 80;
+    --tblr-link-hover-color: #053b3e;
+}
+
+/* Menu entries whose screen is not built yet. */
+.nav-link.is-pending {
+    opacity: .45;
+    cursor: default;
+}
+
+.navbar-brand .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #bdeb69;
+    color: #064c50;
+    display: inline-grid;
+    place-items: center;
+    margin-right: .5rem;
+}
+
+.table .is-numeric {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,14 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    # Static analysis of application code. Raise the level as the codebase grows.
+    level: 6
+    paths:
+        - app
+        - bootstrap/app.php
+        - config/shop.php
+        - config/modules.php
+        - config/navigation.php
+        - database/seeders
+        - routes
