@@ -50,20 +50,23 @@ final class AdminAuthService
 
         $admin = $this->admins->findByIdentifier($trimmed);
 
-        if ($admin !== null && $admin->status !== AdminStatus::ACTIVE) {
-            $this->limiter->hit($throttleKey, self::DECAY_SECONDS);
-            $this->logAttempt($admin->id, $trimmed, false, 'DISABLED', $request);
-
-            throw ValidationException::withMessages([
-                'identifier' => 'Tài khoản quản trị của bạn đã bị khóa.',
-            ]);
-        }
-
         $field = filter_var($trimmed, FILTER_VALIDATE_EMAIL) !== false ? 'email' : 'phone';
         $credentials = [
             $field => $field === 'email' ? mb_strtolower($trimmed) : $trimmed,
             'password' => $password,
         ];
+
+        if ($admin !== null && $admin->status !== AdminStatus::ACTIVE) {
+            $this->limiter->hit($throttleKey, self::DECAY_SECONDS);
+            $this->logAttempt($admin->id, $trimmed, false, 'DISABLED', $request);
+
+            // The lock is only disclosed to someone who proves they know the password.
+            $message = Auth::guard('admin')->validate($credentials)
+                ? 'Tài khoản quản trị của bạn đã bị khóa.'
+                : trans('auth.failed');
+
+            throw ValidationException::withMessages(['identifier' => $message]);
+        }
 
         if (! Auth::guard('admin')->attempt($credentials, $remember)) {
             $this->limiter->hit($throttleKey, self::DECAY_SECONDS);

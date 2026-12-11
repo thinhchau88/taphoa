@@ -18,5 +18,8 @@ interface CartServiceContract
 
     public function clear(?int $customerId, ?string $sessionId): CartData;
 
+    /** Total quantity of items in the cart (one cheap query, no pricing). */
+    public function itemCount(?int $customerId, ?string $sessionId): int;
+
     public function mergeGuestCartIntoCustomer(string $sessionId, int $customerId): void;
 }

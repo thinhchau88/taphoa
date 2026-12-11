@@ -23,10 +23,10 @@
                                class="btn btn-sm {{ $data->range->from === $pFrom && $data->range->to === $pTo ? 'btn-primary' : 'btn-outline-secondary' }}">{{ $label }}</a>
                         @endforeach
                     </div>
-                    <form method="GET" action="{{ route('admin.dashboard') }}" class="d-flex align-items-center gap-2">
-                        <input type="date" name="from" value="{{ $data->range->from }}" class="form-control form-control-sm" aria-label="Từ ngày">
+                    <form method="GET" action="{{ route('admin.dashboard') }}" class="d-flex flex-wrap align-items-center gap-2">
+                        <input type="date" name="from" value="{{ $data->range->from }}" class="form-control form-control-sm w-auto" aria-label="Từ ngày">
                         <span class="text-secondary">–</span>
-                        <input type="date" name="to" value="{{ $data->range->to }}" class="form-control form-control-sm" aria-label="Đến ngày">
+                        <input type="date" name="to" value="{{ $data->range->to }}" class="form-control form-control-sm w-auto" aria-label="Đến ngày">
                         <button type="submit" class="btn btn-sm btn-primary">Xem</button>
                     </form>
                 </div>

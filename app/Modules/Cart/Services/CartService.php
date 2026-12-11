@@ -40,6 +40,24 @@ final class CartService implements CartServiceContract
         return $this->buildCartData($cart, $customerId);
     }
 
+    public function itemCount(?int $customerId, ?string $sessionId): int
+    {
+        $query = Cart::query()->select('id');
+        if ($customerId !== null) {
+            $query->where('customer_id', $customerId);
+        } elseif ($sessionId !== null && $sessionId !== '') {
+            $query->where('session_id', $sessionId);
+        } else {
+            return 0;
+        }
+        $cartId = $query->value('id');
+        if ($cartId === null) {
+            return 0;
+        }
+
+        return (int) CartItem::query()->where('cart_id', $cartId)->sum('quantity');
+    }
+
     public function addItem(?int $customerId, ?string $sessionId, int $variantUnitId, int $quantity = 1): CartData
     {
         if ($quantity <= 0) {

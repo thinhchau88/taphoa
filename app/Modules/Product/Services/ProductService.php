@@ -30,6 +30,7 @@ use App\Shared\Audit\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
 use App\Shared\Support\BusinessTime;
 use App\Shared\Support\TextFolder;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Event;
@@ -37,6 +38,9 @@ use Illuminate\Support\Str;
 
 final class ProductService implements ProductCatalog
 {
+    /** @var array{category: array<int, array{value: mixed}>, brand: array<int, array{value: mixed}>}|null */
+    private ?array $lookups = null;
+
     public function __construct(
         private readonly ConnectionInterface $db,
         private readonly CategoryCatalog $categories,
@@ -75,32 +79,90 @@ final class ProductService implements ProductCatalog
 
         $this->applyFilters($query, $filters);
 
-        return $query->get()
-            ->map(fn (Product $product): ProductData => $this->toProductData($product))
-            ->values()
-            ->all();
+        return $this->mapProducts($query->get());
+    }
+
+    /**
+     * One page of the admin product list (the full table is never loaded).
+     *
+     * @param  array{q?: string|null, category_id?: int|null, brand_id?: int|null, status?: string|null, featured?: bool|null}  $filters
+     * @return LengthAwarePaginator<int, ProductData>
+     */
+    public function paginateAdmin(array $filters = [], int $perPage = 20): LengthAwarePaginator
+    {
+        $query = Product::query()
+            ->with($this->eagerRelations())
+            ->orderByDesc('id');
+
+        $this->applyFilters($query, $filters);
+
+        $page = $query->paginate(max(1, min($perPage, 100)))->withQueryString();
+
+        return $page->setCollection(collect($this->mapProducts($page->items())));
     }
 
     /**
      * @param  array{q?: string|null, category_id?: int|null, brand_id?: int|null, featured?: bool|null}  $filters
      * @return list<ProductData>
      */
-    public function listStorefront(array $filters = []): array
+    public function listStorefront(array $filters = [], ?int $limit = null): array
     {
-        $query = Product::query()
+        $query = $this->storefrontQuery($filters)
             ->with($this->eagerRelations())
-            ->where('status', ProductStatus::ACTIVE->value)
-            ->whereHas('variants', fn ($q) => $q->where('status', VariantStatus::ACTIVE->value))
             ->orderByDesc('is_featured')
             ->orderBy('featured_sort_order')
             ->orderByDesc('id');
 
+        if ($limit !== null) {
+            $query->limit(max(1, $limit));
+        }
+
+        return $this->mapProducts($query->get());
+    }
+
+    /**
+     * One page of the storefront catalogue, ordered in SQL. `$sort` is 'newest' (id desc) or 'featured'
+     * (featured first, then the shop's featured order, then newest).
+     *
+     * @param  array{q?: string|null, category_id?: int|null, brand_id?: int|null, featured?: bool|null}  $filters
+     * @return array{items: list<ProductData>, total: int, page: int, per_page: int, last_page: int}
+     */
+    public function pageStorefront(array $filters, string $sort, int $page, int $perPage): array
+    {
+        $perPage = max(1, min($perPage, 100));
+        $total = $this->storefrontQuery($filters)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $current = max(1, min($page, $lastPage));
+
+        $query = $this->storefrontQuery($filters)->with($this->eagerRelations());
+        if ($sort === 'featured') {
+            $query->orderByDesc('is_featured')->orderBy('featured_sort_order')->orderByDesc('id');
+        } else {
+            $query->orderByDesc('id');
+        }
+
+        return [
+            'items' => $this->mapProducts($query->forPage($current, $perPage)->get()),
+            'total' => $total,
+            'page' => $current,
+            'per_page' => $perPage,
+            'last_page' => $lastPage,
+        ];
+    }
+
+    /**
+     * @param  array{q?: string|null, category_id?: int|null, brand_id?: int|null, featured?: bool|null}  $filters
+     * @return Builder<Product>
+     */
+    private function storefrontQuery(array $filters): Builder
+    {
+        $query = Product::query()
+            ->where('status', ProductStatus::ACTIVE->value)
+            ->whereHas('variants', fn ($q) => $q->where('status', VariantStatus::ACTIVE->value));
+
         $this->applyFilters($query, $filters);
 
-        return $query->get()
-            ->map(fn (Product $product): ProductData => $this->toProductData($product))
-            ->values()
-            ->all();
+        return $query;
     }
 
     public function setFeatured(int $productId, bool $featured, int $sortOrder, ?int $actorAdminId = null, ?string $actorName = null): void
@@ -796,10 +858,44 @@ final class ProductService implements ProductCatalog
         return $candidate;
     }
 
+    /**
+     * Maps a page of products while remembering category and brand lookups for the duration of the call,
+     * so a list of 20 products in 3 categories reads 3 categories, not 20. Nothing is kept between calls.
+     *
+     * @param  iterable<Product>  $products
+     * @return list<ProductData>
+     */
+    private function mapProducts(iterable $products): array
+    {
+        $this->lookups = ['category' => [], 'brand' => []];
+
+        try {
+            $mapped = [];
+            foreach ($products as $product) {
+                $mapped[] = $this->toProductData($product);
+            }
+
+            return $mapped;
+        } finally {
+            $this->lookups = null;
+        }
+    }
+
     private function toProductData(Product $product): ProductData
     {
-        $category = $this->categories->find($product->category_id);
-        $brand = $product->brand_id !== null ? $this->brands->find($product->brand_id) : null;
+        if ($this->lookups !== null) {
+            $categoryId = $product->category_id;
+            $this->lookups['category'][$categoryId] ??= ['value' => $this->categories->find($categoryId)];
+            $category = $this->lookups['category'][$categoryId]['value'];
+            $brand = null;
+            if ($product->brand_id !== null) {
+                $this->lookups['brand'][$product->brand_id] ??= ['value' => $this->brands->find($product->brand_id)];
+                $brand = $this->lookups['brand'][$product->brand_id]['value'];
+            }
+        } else {
+            $category = $this->categories->find($product->category_id);
+            $brand = $product->brand_id !== null ? $this->brands->find($product->brand_id) : null;
+        }
 
         return new ProductData(
             id: $product->id,

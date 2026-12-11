@@ -26,9 +26,17 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
      * @param  array{q?: string|null, category_id?: int|null, brand_id?: int|null, featured?: bool|null}  $filters
      * @return list<StorefrontProductCardData>
      */
-    public function listProducts(array $filters = [], ?int $customerId = null): array
+    public function listProducts(array $filters = [], ?int $customerId = null, ?int $limit = null): array
     {
-        $items = $this->products->listStorefront($filters);
+        return $this->cards($this->products->listStorefront($filters, $limit), $customerId);
+    }
+
+    /**
+     * @param  list<ProductData>  $items
+     * @return list<StorefrontProductCardData>
+     */
+    private function cards(array $items, ?int $customerId): array
+    {
         $customer = $customerId !== null ? $this->customers->find($customerId) : null;
         $groupId = $customer->customerGroupId ?? $this->customers->registrationDefaultGroup()->id;
         $priceListId = $customer?->priceListId;
@@ -70,6 +78,31 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
      */
     public function filterCatalog(array $filters = [], ?int $customerId = null, int $page = 1, int $perPage = 12): array
     {
+        $sortKey = $filters['sort'] ?? 'newest';
+        $needsPrices = ($filters['price_min'] ?? null) !== null
+            || ($filters['price_max'] ?? null) !== null
+            || ($filters['attribute_value_ids'] ?? []) !== []
+            || ! in_array($sortKey, ['newest', 'featured'], true);
+
+        if (! $needsPrices) {
+            // Fast path: page and order in SQL, then price only the cards on this page.
+            $page = $this->products->pageStorefront([
+                'q' => $filters['q'] ?? null,
+                'category_id' => $filters['category_id'] ?? null,
+                'brand_id' => $filters['brand_id'] ?? null,
+                'featured' => $filters['featured'] ?? null,
+            ], $sortKey, $page, $perPage);
+
+            return [
+                'items' => $this->cards($page['items'], $customerId),
+                'total' => $page['total'],
+                'page' => $page['page'],
+                'per_page' => $page['per_page'],
+                'last_page' => $page['last_page'],
+            ];
+        }
+
+        // Price filters and price sorting need every product's price, so they price the whole catalogue.
         $cards = $this->listProducts([
             'q' => $filters['q'] ?? null,
             'category_id' => $filters['category_id'] ?? null,
@@ -174,13 +207,15 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
      */
     public function relatedProducts(int $productId, int $categoryId, ?int $customerId = null, int $limit = 4): array
     {
-        $cards = $this->listProducts(['category_id' => $categoryId], $customerId);
+        // One extra row, because the product itself may be in the category's first rows; only the
+        // cards that are actually shown get priced.
+        $products = $this->products->listStorefront(['category_id' => $categoryId], $limit + 1);
 
         $related = array_values(array_filter(
-            $cards,
-            fn (StorefrontProductCardData $c): bool => $c->product->id !== $productId,
+            $products,
+            fn (ProductData $p): bool => $p->id !== $productId,
         ));
 
-        return array_slice($related, 0, $limit);
+        return $this->cards(array_slice($related, 0, $limit), $customerId);
     }
 }

@@ -24,10 +24,9 @@ final class ForgotPasswordController extends Controller
 
     public function store(ForgotPasswordRequest $request): RedirectResponse
     {
-        $status = $this->auth->sendResetLink((string) $request->validated('email'));
+        $this->auth->sendResetLink((string) $request->validated('email'));
 
-        return $status === Password::RESET_LINK_SENT
-            ? back()->with('status', trans($status))
-            : back()->withInput($request->only('email'))->withErrors(['email' => trans($status)]);
+        // Same answer whether or not the address belongs to an account (no account enumeration).
+        return back()->with('status', trans(Password::RESET_LINK_SENT));
     }
 }

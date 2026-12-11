@@ -11,7 +11,7 @@ Route::middleware(['auth:admin', 'active.account'])->group(function (): void {
     Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
 
     Route::get('reports/{key}/export', [ReportController::class, 'export'])
-        ->middleware('permission:report.export')
+        ->middleware(['permission:report.export', 'throttle:10,1'])
         ->where('key', '[a-z][a-z-]*')
         ->name('reports.export');
 

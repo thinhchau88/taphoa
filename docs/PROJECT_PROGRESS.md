@@ -2,13 +2,13 @@
 
 Grocery E-commerce & POS Management System
 
-_Last updated: 2026-12-11_
+_Last updated: 2026-12-11 (Phase 12)_
 
 ## Current phase
 
-**Phase 11 — External integrations & notifications: complete, awaiting review and approval.**
+**Phase 12 — Final QA, security, performance & deployment: delivered, awaiting final review.**
 
-Email and Zalo ZNS notifications with logs, retry and duplicate protection; real MoMo and ZaloPay gateway implementations (signed requests, callback verification, status query, expiry); bank-transfer reconciliation with manual verification; hardened webhook; queue and scheduler configuration. **None of the provider integrations has been run against a real sandbox or production account** (no credentials exist): all tests use mocked HTTP and mail. See "Phase 11 limitations".
+271 automated tests pass (2,807 assertions, 0 failed, 0 skipped); Pint and Larastan clean. Phase 12 found and fixed 7 financial/inventory defects, 1 High + 4 Medium security findings and several performance problems (details in `qa-financial-inventory.md`, `security-audit.md`, `performance.md`). **The system is NOT declared production-ready**: see "Phase 12 remaining risks" below (no real-provider run, MySQL 8 never tested, known functional gaps).
 
 ## Completed phases
 
@@ -26,9 +26,30 @@ Email and Zalo ZNS notifications with logs, retry and duplicate protection; real
 | 10 | Admin management, dashboard & reporting | Approved | 2026-12-10 | `Report` module (`DashboardMetrics`, `ReportCatalog`, 16 reports, CSV export), promotions engine and admin (`promotion_targets`, `promotion_customer_groups`, `promotion_usages`), `Slider` module extended (`banners`, featured content), customer/order/price-list/settings admin completion, new permissions, `AdminRouteGuardTest`, `admin-management.md`, `dashboard.md`, `reporting.md`, `promotion-management.md` |
 | 11 | External integrations & notifications | Done, pending approval | 2026-12-11 | `Notification` module (`notification_logs`, email + Zalo ZNS channels, queued jobs, admin log), real `MomoGateway`/`ZaloPayGateway`, `GatewayCallbackService` as single settlement path, `payments:*` and `notifications:*` commands, bank transfer (`bank_transactions`, CSV import, matching suggestions, confirm/reject), scheduler in `routes/console.php`, `email-integration.md`, `zalo-integration.md`, `momo-integration.md`, `zalopay-integration.md`, `bank-transfer.md`, `queue-and-scheduler.md` |
 
+| 12 | Final QA, security, performance & deployment | Done, pending final review | 2026-12-11 | `tests/Feature/{Qa,Security,E2E,Performance}`, `SecurityHeaders` middleware, route throttles, index migration `2026_12_12_000900`, header cart badge, `qa-financial-inventory.md`, `security-audit.md`, `performance.md`, `ui-validation.md`, `database-validation.md`, `deployment.md`, `environment-configuration.md`, `backup-and-recovery.md`, `testing-guide.md`, `user-guide.md`, `admin-guide.md`, `pos-guide.md`, updated `README.md` |
+
 ## Pending phases
 
-Phase 12. Its content is defined by the phase prompts, which have not been provided yet.
+None. All 12 phases are delivered; the project awaits the final review.
+
+## Phase 12 in numbers
+
+- 31 migrations; 271 automated tests, 2,807 assertions, all passing (≈6 min on XAMPP/MariaDB); Pint clean; Larastan level 6 clean.
+- New tests: Qa (financial/inventory reconciliation + 7 real multi-process races), Security regression, 21 E2E, Performance query-count guards.
+- Defects fixed: 7 financial/inventory (credit left after POS credit cancel, double repayment on retry, sequence deadlock, 64-char idempotency keys, COGS on duplicate lines, lock-order deadlocks, raw 1062 on duplicate submit); security: order-tracking enumeration (High), framework advisories, POS stored XSS, missing headers, missing throttles, account enumeration, session cookie default; performance: home page 14,539 → ~90 queries, orders index; UI: horizontal overflow on 5 pages, header cart badge.
+
+## Phase 12 remaining risks (read before going live)
+
+1. **MySQL 8 never tested.** Everything ran on MariaDB 10.4.32.
+2. **No real provider run:** MoMo/ZaloPay/Zalo/SMTP never exercised with real credentials; MoMo signature field order and Zalo ZNS specs remain UNVERIFIED.
+3. **Open advisory:** `guzzlehttp/guzzle` 7.17.2 (fixed in 7.17.4) — update on a machine with a newer Composer.
+4. **Default admin** `admin@taphoa.local` / `Admin@123456` is seeded: change before exposure.
+5. **Functional gaps:** MoMo/ZaloPay `payUrl` is never shown to the customer (wallet payment cannot be started from the storefront); no returns workflow; failed gateway payments hold stock; `StockQuery::availability` counts expired/blocked batches; Accountant role cannot record payments/repayments; PENDING order can jump to COMPLETED; several settings/permissions are seeded but unused (`order.gateway_payment_timeout_minutes`, `shipping.pickup_enabled`, `order.return_window_days`, `order.confirm/process/ship/complete`, `credit.write_off`, `admin.assign_roles`); stock-alert screen ignores its settings; POS lacks barcode Enter handler, line discounts and tendered/change field; no UI to add packaging units; purchase order is created directly as ORDERED.
+6. **Performance not fixed:** catalog price sort/filter (17.7 s for 5,000 products), cart/checkout ≈20 queries per line, 8 admin pages load every sellable unit (2.6–6.3 s with 10,000 units). Load test used a dev stack with unexplained `MissingAppKeyException` errors under concurrency (lower bounds only).
+7. **UI:** product cards have no image area, no mini-cart, simpler product detail/footer than the reference (`ui-validation.md`); visual check by eye in Chrome only, no real photos.
+8. **Operations:** no error-reporting service, no scheduler heartbeat, no automatic backups, no restore drill, no CSP (inline scripts), purge commands not built.
+9. Docs that still disagree with the code (READY vs DELIVERED, unseeded permission codes, credit ledger types, POS cancellation, return-revenue period) — listed in the Phase 12 report.
+
 
 ## Phase 11 in numbers
 
@@ -127,7 +148,7 @@ To settle before the authentication phase:
 
 ## Next phase prerequisites
 
-1. Review and approval of Phase 11 (the operator checklist is in `docs/queue-and-scheduler.md` §3).
+1. Final review of Phase 12 and a decision on the remaining risks above; the operator checklists are in `docs/deployment.md` §11 and `docs/queue-and-scheduler.md` §3.
 2. If the next phase is authentication: answer D-03 (phone as the login identifier, guest checkout) and the question about customers without email.
 3. Store name and logo, if available.
 4. Recommended: install MySQL 8 and update Composer.

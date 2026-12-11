@@ -1,9 +1,9 @@
 <x-layouts.storefront title="Tra cứu đơn hàng" :breadcrumbs="[['label' => 'Tra cứu đơn hàng']]">
     <div class="panel" style="max-width: 780px; margin: 0 auto;">
         <h1 style="margin-bottom: 12px;">Tra cứu đơn hàng</h1>
-        <form method="GET" action="{{ route('orders.track') }}" style="display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 20px;">
+        <form method="GET" action="{{ route('orders.track') }}" class="form-cols form-cols--track" style="align-items: end; margin-bottom: 20px;">
             <x-storefront.input name="code" label="Mã đơn hàng" :value="$code" placeholder="VD: ON-261209-0001" required />
-            <x-storefront.input name="phone" label="Số điện thoại (tùy chọn)" :value="$phone" />
+            <x-storefront.input name="phone" label="Số điện thoại đặt hàng" :value="$phone" required />
             <x-storefront.button type="submit" variant="primary" style="margin-bottom: 16px;">Tra cứu</x-storefront.button>
         </form>
 

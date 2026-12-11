@@ -2,6 +2,24 @@
 
 Significant changes per phase. Newest first.
 
+## Phase 12 — Final QA, Security, Performance & Deployment (2026-12-11)
+
+### Fixed
+- **Financial/inventory:** cancelling a POS credit sale now clears the debt; repayment retry with the same key no longer reduces debt twice; document-number sequence deadlock (`INSERT … ON DUPLICATE KEY UPDATE`); long idempotency keys hashed; COGS per allocation on duplicate product lines; lock-ordering deadlocks between cancel/ship/sell; duplicate submits return the winner's result instead of a raw 1062.
+- **Security:** order tracking needs code and phone, generic not-found, throttled and locked out; POS stored XSS; `SecurityHeaders` middleware; throttles on login, register, reset, checkout, POS search, exports; account-enumeration messages; session cookie `Secure` default in production; `laravel/framework` 12.75.0 → 12.77.0.
+- **Performance:** storefront home 14,539 → ~90 queries; catalog SQL paging; paginated admin products; batched promotion mapping; capped POS searches; `idx_orders_ordered_at` (order list 24 ms → 1 ms); lazy images.
+- **UI:** horizontal overflow on catalog, cart, checkout, account, dashboard; header cart badge shows the real quantity (`CartServiceContract::itemCount`).
+
+### Added
+- Tests: `tests/Feature/Qa` (reconciliation + 7 multi-process races), `Security`, `E2E` (21), `Performance`; helpers in `tests/Support`; `database/perf` measurement scripts.
+- Documentation: `qa-financial-inventory.md`, `security-audit.md`, `performance.md`, `ui-validation.md` (+ screenshots), `database-validation.md`, `deployment.md`, `environment-configuration.md`, `backup-and-recovery.md`, `testing-guide.md`, `user-guide.md`, `admin-guide.md`, `pos-guide.md`; `README.md` rewritten.
+
+### Database
+- Migration `2026_12_12_000900_add_performance_indexes` (index on `orders.ordered_at`).
+
+### Known, not fixed
+See "Phase 12 remaining risks" in `PROJECT_PROGRESS.md`.
+
 ## Phase 11 — External Integrations & Notifications (2026-12-11)
 
 ### Added

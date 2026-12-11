@@ -40,14 +40,13 @@ final class PromotionService implements PromotionDirectory
 
     public function listActive(): array
     {
-        return Promotion::query()
+        $promotions = Promotion::query()
             ->tap(fn ($q) => $this->scopeActiveNow($q))
             ->where(fn ($q) => $q->whereNull('usage_limit_total')->orWhereColumn('used_count', '<', 'usage_limit_total'))
             ->orderBy('id')
-            ->get()
-            ->map(fn (Promotion $p): PromotionData => $this->mapper->map($p))
-            ->values()
-            ->all();
+            ->get();
+
+        return $this->mapper->mapMany($promotions);
     }
 
     public function evaluate(string $code, int $customerId, array $lines): PromotionResult

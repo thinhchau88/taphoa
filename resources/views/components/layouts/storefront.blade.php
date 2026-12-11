@@ -86,10 +86,10 @@
                 </a>
                 <a class="icon-btn {{ Route::has('cart.index') ? '' : 'is-disabled' }}" href="{{ Route::has('cart.index') ? route('cart.index') : '#' }}" aria-label="Giỏ hàng">
                     <i class="ti ti-shopping-cart" aria-hidden="true"></i>
-                    <span class="icon-btn__count" data-cart-count>0</span>
+                    <span class="icon-btn__count" data-cart-count>{{ $headerCartCount ?? 0 }}</span>
                 </a>
                 <div class="cart-summary" aria-hidden="true">
-                    <div class="cart-summary__total" data-cart-total>@money(0)</div>
+                    <div class="cart-summary__total" data-cart-total>{{ $headerCartCount ?? 0 }} sản phẩm</div>
                     <div class="cart-summary__label">Giỏ hàng</div>
                 </div>
                 <button class="icon-btn nav-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="primary-nav" aria-label="Mở menu">

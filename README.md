@@ -2,7 +2,7 @@
 
 A grocery store system with a customer website, a back office and a point of sale, built as a Laravel modular monolith on MySQL. The interface is Vietnamese and prices are in VND.
 
-**Status:** Phase 3 of 12 — project foundation. The application runs, the module structure, shared kernel, foundation tables, base layouts and shared components exist. No authentication or business features yet. See [docs/PROJECT_PROGRESS.md](docs/PROJECT_PROGRESS.md).
+**Status:** Phase 12 of 12 (final QA, security, performance, deployment documentation) — delivered for final review. Customer storefront, back office, POS, inventory (FEFO), pricing, promotions, credit ledger, reporting, MoMo / ZaloPay / bank transfer, email and Zalo notifications are implemented. See [docs/PROJECT_PROGRESS.md](docs/PROJECT_PROGRESS.md) for the honest list of remaining gaps before production.
 
 ## Requirements
 
@@ -25,15 +25,16 @@ npm run build
 php artisan serve
 ```
 
-Open <http://localhost:8000>. Full instructions, including the test database and Windows/XAMPP notes: [docs/installation.md](docs/installation.md).
+Open <http://localhost:8000>. Demo back-office login after seeding: `admin@taphoa.local` / `Admin@123456` — **development only; change or disable it before any public deployment.** Full instructions, including the test database and Windows/XAMPP notes: [docs/installation.md](docs/installation.md).
 
 ## Useful URLs
 
 | URL | What |
 |---|---|
-| `/` | Storefront layout (placeholder page) |
-| `/ui-kit/storefront` | Storefront design system and components (local only) |
-| `/ui-kit/admin` | Back-office layout and components (local only) |
+| `/` | Storefront (customer website) |
+| `/admin/login` | Back office |
+| `/pos` | Point of sale (admin login, `pos.*` permissions) |
+| `/ui-kit/storefront`, `/ui-kit/admin` | Design system pages (local only) |
 | `/health` | Application and database status (JSON) |
 | `/up` | Framework liveness check |
 
@@ -75,6 +76,16 @@ A module needs no boilerplate: add `Routes/admin.php` or `Providers/<Name>Servic
 - **Quantities:** whole numbers, always in a specific packaging unit.
 - **Errors:** throw a `BusinessException` for a rule the user broke; it becomes a flash message or a JSON envelope automatically.
 - **AJAX:** every endpoint answers `{ success, message, data, errors }`.
+
+## Guides
+
+| Audience | Document |
+|---|---|
+| Install / configure | [installation](docs/installation.md), [environment configuration](docs/environment-configuration.md) |
+| Deploy / operate | [deployment](docs/deployment.md), [queue & scheduler](docs/queue-and-scheduler.md), [backup & recovery](docs/backup-and-recovery.md) |
+| Test | [testing guide](docs/testing-guide.md), [QA financial & inventory](docs/qa-financial-inventory.md) |
+| Quality reports | [security audit](docs/security-audit.md), [performance](docs/performance.md), [UI validation](docs/ui-validation.md), [database validation](docs/database-validation.md) |
+| Users (Vietnamese) | [customer](docs/user-guide.md), [admin](docs/admin-guide.md), [POS](docs/pos-guide.md) |
 
 ## Documentation
 

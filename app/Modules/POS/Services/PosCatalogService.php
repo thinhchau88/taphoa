@@ -74,10 +74,11 @@ final class PosCatalogService
             }
         }
 
+        // Read only as many products as can fill the result (a product may contribute several units).
         $products = $this->products->listStorefront([
             'q' => $trimmed !== '' ? $trimmed : null,
             'category_id' => $categoryId,
-        ]);
+        ], $limit * 2);
 
         foreach ($products as $product) {
             foreach ($product->variants as $variant) {

@@ -1,5 +1,5 @@
 <x-layouts.storefront title="Tài khoản của tôi" :breadcrumbs="[['label' => 'Tài khoản']]">
-    <div style="display: grid; grid-template-columns: 260px 1fr; gap: 24px; align-items: start;">
+    <div class="layout-split layout-split--aside">
         <aside class="panel">
             <div style="margin-bottom: 16px;">
                 <div style="font-weight: 700; font-size: 16px;">{{ $customer->name }}</div>
@@ -70,12 +70,12 @@
                 <form method="POST" action="{{ route('account.addresses.store') }}">
                     @csrf
                     <h3 style="font-size: 15px; margin-bottom: 10px;">Thêm địa chỉ mới</h3>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                    <div class="form-cols form-cols--2">
                         <x-storefront.input name="recipient_name" label="Người nhận" required />
                         <x-storefront.input name="phone" label="Số điện thoại" required />
                     </div>
                     <x-storefront.input name="address_line" label="Số nhà, đường" required />
-                    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+                    <div class="form-cols form-cols--3">
                         <x-storefront.input name="ward" label="Phường/Xã" />
                         <x-storefront.input name="district" label="Quận/Huyện" />
                         <x-storefront.input name="province" label="Tỉnh/TP" />

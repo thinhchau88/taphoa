@@ -5,6 +5,7 @@ use App\Modules\Role\Http\Middleware\EnsureAdminPermission;
 use App\Shared\Exceptions\BusinessException;
 use App\Shared\Http\ApiResponse;
 use App\Shared\Http\Middleware\AssignRequestId;
+use App\Shared\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -20,6 +21,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Every request gets an id that appears in logs and audit rows.
         $middleware->prepend(AssignRequestId::class);
+
+        $middleware->web(append: [SecurityHeaders::class]);
 
         $middleware->alias([
             'permission' => EnsureAdminPermission::class,

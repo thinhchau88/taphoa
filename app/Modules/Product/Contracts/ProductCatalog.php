@@ -10,6 +10,7 @@ use App\Modules\Product\DTOs\ProductVariantData;
 use App\Modules\Product\DTOs\SellableUnitData;
 use App\Modules\Product\DTOs\UnitData;
 use App\Modules\Product\DTOs\VariantUnitData;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 
 interface ProductCatalog
 {
@@ -25,10 +26,25 @@ interface ProductCatalog
     public function listAdmin(array $filters = []): array;
 
     /**
+     * @param  array{q?: string|null, category_id?: int|null, brand_id?: int|null, status?: string|null, featured?: bool|null}  $filters
+     * @return LengthAwarePaginator<int, ProductData>
+     */
+    public function paginateAdmin(array $filters = [], int $perPage = 20): LengthAwarePaginator;
+
+    /**
      * @param  array{q?: string|null, category_id?: int|null, brand_id?: int|null, featured?: bool|null}  $filters
+     * @param  int|null  $limit  Caps the rows read; null reads every match (small result sets only).
      * @return list<ProductData>
      */
-    public function listStorefront(array $filters = []): array;
+    public function listStorefront(array $filters = [], ?int $limit = null): array;
+
+    /**
+     * One page of active products, ordered in SQL by `$sort` ('newest' or 'featured').
+     *
+     * @param  array{q?: string|null, category_id?: int|null, brand_id?: int|null, featured?: bool|null}  $filters
+     * @return array{items: list<ProductData>, total: int, page: int, per_page: int, last_page: int}
+     */
+    public function pageStorefront(array $filters, string $sort, int $page, int $perPage): array;
 
     /** Narrow update of the homepage-featured flag and order; touches nothing else. */
     public function setFeatured(int $productId, bool $featured, int $sortOrder, ?int $actorAdminId = null, ?string $actorName = null): void;

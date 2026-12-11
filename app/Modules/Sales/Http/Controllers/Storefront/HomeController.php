@@ -43,8 +43,8 @@ final class HomeController extends Controller
             'tileBanners' => array_slice($this->banners->listActive(BannerPosition::HOME_TILE->value), 0, 3),
             'wideBanners' => array_slice($this->banners->listActive(BannerPosition::HOME_WIDE->value), 0, 1),
             'featuredCategories' => array_slice($featuredCategories, 0, 8),
-            'featuredProducts' => array_slice($this->catalog->listProducts(['featured' => true], $cid), 0, 8),
-            'latestProducts' => array_slice($this->catalog->listProducts([], $cid), 0, 8),
+            'featuredProducts' => $this->catalog->listProducts(['featured' => true], $cid, 8),
+            'latestProducts' => $this->catalog->listProducts([], $cid, 8),
             'promotions' => $this->promotions->listActive(),
         ]);
     }

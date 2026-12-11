@@ -36,6 +36,20 @@ interface CreditLedger
     ): CreditTransactionData;
 
     /**
+     * Closes the unpaid part of an order's receivable because the order was cancelled. Money
+     * already repaid stays with the order (it becomes a refund obligation); the remaining
+     * outstanding amount is removed from the ledger with an ADJUSTMENT row.
+     *
+     * @return CreditTransactionData|null null when the order has no open receivable
+     */
+    public function cancelOrderDebt(
+        int $orderId,
+        string $reason,
+        ?int $actorAdminId = null,
+        ?string $actorName = null,
+    ): ?CreditTransactionData;
+
+    /**
      * @param  list<int>  $debtIds
      */
     public function recordRepayment(

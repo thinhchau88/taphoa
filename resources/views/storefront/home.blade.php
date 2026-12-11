@@ -90,7 +90,7 @@
                         <div>
                             @if ($card->product->primaryImagePath())
                                 <a href="{{ route('products.show', $card->product->slug) }}" style="display: block; margin-bottom: 10px; border-radius: var(--radius-sm); overflow: hidden; background: var(--color-surface-soft); aspect-ratio: 1 / 1;">
-                                    <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($card->product->primaryImagePath()) }}" alt="{{ $card->product->name }}" style="width: 100%; height: 100%; object-fit: cover;">
+                                    <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($card->product->primaryImagePath()) }}" alt="{{ $card->product->name }}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;">
                                 </a>
                             @endif
                             <a href="{{ route('products.show', $card->product->slug) }}" style="display: block; font-weight: 600; margin-bottom: 6px;">
@@ -126,7 +126,7 @@
         <section style="margin-bottom: 32px;">
             <a href="{{ $banner->linkUrl ?: '#' }}" class="panel" style="display: block; padding: 24px; text-decoration: none; color: inherit; background: var(--color-surface-tint);">
                 @if ($banner->imagePath)
-                    <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($banner->imagePath) }}" alt="{{ $banner->title }}" style="width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 12px;">
+                    <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($banner->imagePath) }}" alt="{{ $banner->title }}" loading="lazy" decoding="async" style="width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 12px;">
                 @endif
                 <div style="font-size: 1.25rem; font-weight: 700;">{{ $banner->title }}</div>
                 @if ($banner->subtitle)<div class="text-muted">{{ $banner->subtitle }}</div>@endif
@@ -153,7 +153,7 @@
                         <div>
                             @if ($card->product->primaryImagePath())
                                 <a href="{{ route('products.show', $card->product->slug) }}" style="display: block; margin-bottom: 10px; border-radius: var(--radius-sm); overflow: hidden; background: var(--color-surface-soft); aspect-ratio: 1 / 1;">
-                                    <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($card->product->primaryImagePath()) }}" alt="{{ $card->product->name }}" style="width: 100%; height: 100%; object-fit: cover;">
+                                    <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($card->product->primaryImagePath()) }}" alt="{{ $card->product->name }}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;">
                                 </a>
                             @endif
                             <a href="{{ route('products.show', $card->product->slug) }}" style="display: block; font-weight: 600; margin-bottom: 6px;">

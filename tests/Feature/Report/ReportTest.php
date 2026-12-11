@@ -34,6 +34,7 @@ use App\Shared\Money\Money;
 use App\Shared\Support\BusinessTime;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -71,6 +72,8 @@ class ReportTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // The export route is throttled (10/min); these tests loop over every report, so throttling is bypassed here.
+        $this->withoutMiddleware(ThrottleRequests::class);
         $this->buildScenario();
     }
 

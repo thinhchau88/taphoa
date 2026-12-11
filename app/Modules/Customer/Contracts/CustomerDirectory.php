@@ -20,9 +20,10 @@ interface CustomerDirectory
     public function recordLogin(int $customerId): void;
 
     /**
+     * @param  int|null  $limit  Caps the rows read; null reads every match (back-office exports only).
      * @return list<CustomerData>
      */
-    public function listAll(?string $search = null): array;
+    public function listAll(?string $search = null, ?int $limit = null): array;
 
     /**
      * Paginated admin search. `q` matches name, phone, email, code and saved addresses;

@@ -180,6 +180,98 @@ final class CreditService implements CreditLedger
         return $this->toTransactionData($tx);
     }
 
+    public function cancelOrderDebt(
+        int $orderId,
+        string $reason,
+        ?int $actorAdminId = null,
+        ?string $actorName = null,
+    ): ?CreditTransactionData {
+        $probe = CustomerDebt::query()->where('order_id', $orderId)->first();
+        if ($probe === null || $probe->status !== CustomerDebtStatus::OPEN) {
+            return null;
+        }
+
+        $tx = $this->db->transaction(function () use ($orderId, $probe, $reason, $actorAdminId, $actorName): ?CreditTransaction {
+            // lock order: credit account, then the debt row (docs/credit-management.md)
+            $account = $this->lockOrCreateAccount($probe->customer_id);
+            $debt = CustomerDebt::query()->where('order_id', $orderId)->lockForUpdate()->first();
+            if ($debt === null || $debt->status !== CustomerDebtStatus::OPEN) {
+                return null;
+            }
+
+            $outstanding = Money::fromDecimal($debt->original_amount)->subtract(Money::fromDecimal($debt->settled_amount));
+            if ($outstanding->amount() <= 0) {
+                return null;
+            }
+
+            $now = $this->time->now();
+            $seq = $account->last_sequence_no + 1;
+            $newBalance = Money::fromDecimal($account->balance)->subtract($outstanding);
+
+            $tx = CreditTransaction::query()->create([
+                'credit_account_id' => $account->id,
+                'customer_id' => $account->customer_id,
+                'sequence_no' => $seq,
+                'type' => CreditTransactionType::ADJUSTMENT->value,
+                'amount' => $outstanding->multiply(-1)->toDecimal(),
+                'balance_after' => $newBalance->toDecimal(),
+                'order_id' => $orderId,
+                'payment_id' => null,
+                'reverses_transaction_id' => null,
+                'reason' => $reason,
+                'actor_type' => $actorAdminId !== null ? AuditLogger::ACTOR_ADMIN : AuditLogger::ACTOR_SYSTEM,
+                'actor_id' => $actorAdminId,
+                'actor_name' => $actorName,
+                'occurred_at' => $now,
+                'created_at' => $now,
+            ]);
+
+            CreditAllocation::query()->create([
+                'credit_transaction_id' => $tx->id,
+                'customer_debt_id' => $debt->id,
+                'amount' => $outstanding->toDecimal(),
+                'created_at' => $now,
+            ]);
+
+            $debt->settled_amount = $debt->original_amount;
+            $debt->status = CustomerDebtStatus::SETTLED;
+            $debt->settled_at = $now;
+            $debt->save();
+
+            $account->balance = $newBalance->toDecimal();
+            $account->last_sequence_no = $seq;
+            $account->last_transaction_at = $now;
+            $account->save();
+
+            // closes the order's receivable without counting the cancelled amount as money received
+            $this->orders->applyDebtRepayment($orderId, '0.00', true);
+
+            $this->audit->record(
+                module: 'Credit',
+                action: 'credit.order_debt_cancelled',
+                auditableType: 'CREDIT_TRANSACTION',
+                auditableId: $tx->id,
+                new: ['order_id' => $orderId, 'amount' => $outstanding->toDecimal(), 'balance_after' => $newBalance->toDecimal()],
+                reason: $reason,
+                actor: [
+                    'type' => $actorAdminId !== null ? AuditLogger::ACTOR_ADMIN : AuditLogger::ACTOR_SYSTEM,
+                    'id' => $actorAdminId,
+                    'name' => $actorName,
+                ],
+            );
+
+            return $tx;
+        });
+
+        if ($tx === null) {
+            return null;
+        }
+
+        $tx->load('allocations');
+
+        return $this->toTransactionData($tx);
+    }
+
     /**
      * @param  list<int>  $debtIds
      */
@@ -199,7 +291,9 @@ final class CreditService implements CreditLedger
             throw new BusinessException('Số tiền thu nợ phải lớn hơn 0.', 'credit.invalid_amount');
         }
 
+        $replayed = false;
         [$tx, $paymentId, $newBalance] = $this->db->transaction(function () use (
+            &$replayed,
             $customerId,
             $methodCode,
             $repay,
@@ -213,13 +307,9 @@ final class CreditService implements CreditLedger
             $account = $this->lockOrCreateAccount($customerId);
             $currentBalance = Money::fromDecimal($account->balance);
 
-            if ($repay->greaterThan($currentBalance)) {
-                throw new BusinessException(
-                    "Số tiền thu ({$repay->toDecimal()}) vượt quá dư nợ hiện tại ({$currentBalance->toDecimal()}).",
-                    'credit.repayment_exceeds_balance',
-                );
-            }
-
+            // The payment is recorded first because it is idempotent on the key: a replay gets the
+            // original payment back, and a payment that already has its ledger row means this
+            // request was processed before, so nothing may be applied a second time.
             $payment = $this->payments->recordDebtRepaymentPayment(
                 customerId: $customerId,
                 methodCode: $methodCode,
@@ -229,6 +319,23 @@ final class CreditService implements CreditLedger
                 actorAdminId: $actorAdminId,
                 note: $note,
             );
+
+            $processed = CreditTransaction::query()
+                ->where('payment_id', $payment->id)
+                ->where('type', CreditTransactionType::CREDIT->value)
+                ->first();
+            if ($processed !== null) {
+                $replayed = true;
+
+                return [$processed, $payment->id, $account->balance];
+            }
+
+            if ($repay->greaterThan($currentBalance)) {
+                throw new BusinessException(
+                    "Số tiền thu ({$repay->toDecimal()}) vượt quá dư nợ hiện tại ({$currentBalance->toDecimal()}).",
+                    'credit.repayment_exceeds_balance',
+                );
+            }
 
             $now = $this->time->now();
             $seq = $account->last_sequence_no + 1;
@@ -277,7 +384,9 @@ final class CreditService implements CreditLedger
             return [$tx, $payment->id, $newBalance->toDecimal()];
         });
 
-        Event::dispatch(new DebtRepaymentRecorded($customerId, $paymentId, $repay->toDecimal(), $newBalance));
+        if (! $replayed) {
+            Event::dispatch(new DebtRepaymentRecorded($customerId, $paymentId, $repay->toDecimal(), $newBalance));
+        }
 
         $tx->load('allocations');
 

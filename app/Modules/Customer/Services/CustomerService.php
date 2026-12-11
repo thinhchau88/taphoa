@@ -78,7 +78,7 @@ final class CustomerService implements CustomerAccountService, CustomerDirectory
     /**
      * @return list<CustomerData>
      */
-    public function listAll(?string $search = null): array
+    public function listAll(?string $search = null, ?int $limit = null): array
     {
         $query = Customer::query()
             ->with('group')
@@ -94,6 +94,10 @@ final class CustomerService implements CustomerAccountService, CustomerDirectory
                     ->orWhere('email', 'like', "%{$raw}%")
                     ->orWhere('code', 'like', "%{$raw}%");
             });
+        }
+
+        if ($limit !== null) {
+            $query->limit(max(1, $limit));
         }
 
         return $query->get()

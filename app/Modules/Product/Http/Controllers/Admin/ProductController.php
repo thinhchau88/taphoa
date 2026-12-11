@@ -37,7 +37,7 @@ final class ProductController extends Controller
         ];
 
         return view('admin.product.index', [
-            'products' => $this->products->listAdmin($filters),
+            'products' => $this->products->paginateAdmin($filters, 20),
             'categories' => $this->categories->listAll(),
             'brands' => $this->brands->listAll(),
             'filters' => $filters,

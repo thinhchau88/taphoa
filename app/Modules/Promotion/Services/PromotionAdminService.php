@@ -43,7 +43,7 @@ final class PromotionAdminService implements PromotionAdmin
             default => null,
         };
 
-        return $query->get()->map(fn (Promotion $p): PromotionData => $this->mapper->map($p))->values()->all();
+        return $this->mapper->mapMany($query->get());
     }
 
     public function find(int $promotionId): ?PromotionData

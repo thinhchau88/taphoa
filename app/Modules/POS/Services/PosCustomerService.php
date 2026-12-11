@@ -25,7 +25,7 @@ final class PosCustomerService
     public function search(?string $q = null, int $limit = 20): array
     {
         $walkIn = $this->customers->walkIn();
-        $found = $this->customers->listAll($q);
+        $found = $this->customers->listAll($q, $limit * 2);
 
         $results = [$this->toItem($walkIn)];
         foreach ($found as $customer) {

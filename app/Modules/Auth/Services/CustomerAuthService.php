@@ -76,20 +76,23 @@ final class CustomerAuthService
 
         $customer = $this->customers->findByIdentifier($trimmed);
 
-        if ($customer !== null && ($customer->status !== CustomerStatus::ACTIVE || $customer->isWalkIn)) {
-            $this->limiter->hit($throttleKey, self::DECAY_SECONDS);
-            $this->logAttempt($customer->id, $trimmed, false, 'LOCKED', $request);
-
-            throw ValidationException::withMessages([
-                'identifier' => 'Tài khoản của bạn đã bị khóa.',
-            ]);
-        }
-
         $field = filter_var($trimmed, FILTER_VALIDATE_EMAIL) !== false ? 'email' : 'phone';
         $credentials = [
             $field => $field === 'email' ? mb_strtolower($trimmed) : $trimmed,
             'password' => $password,
         ];
+
+        if ($customer !== null && ($customer->status !== CustomerStatus::ACTIVE || $customer->isWalkIn)) {
+            $this->limiter->hit($throttleKey, self::DECAY_SECONDS);
+            $this->logAttempt($customer->id, $trimmed, false, 'LOCKED', $request);
+
+            // The lock is only disclosed to someone who proves they know the password.
+            $message = Auth::guard('customer')->validate($credentials)
+                ? 'Tài khoản của bạn đã bị khóa.'
+                : trans('auth.failed');
+
+            throw ValidationException::withMessages(['identifier' => $message]);
+        }
 
         if (! Auth::guard('customer')->attempt($credentials, $remember)) {
             $this->limiter->hit($throttleKey, self::DECAY_SECONDS);

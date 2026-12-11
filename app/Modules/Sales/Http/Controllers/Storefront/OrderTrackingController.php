@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Order\Contracts\OrderDirectory;
 use App\Modules\Payment\Contracts\PaymentProcessor;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
 
 final class OrderTrackingController extends Controller
@@ -25,9 +26,27 @@ final class OrderTrackingController extends Controller
         $orderPayments = [];
         $notFound = false;
 
-        if ($code !== '') {
-            $found = $this->orders->findByCode($code);
-            if ($found !== null && ($phone === '' || $found->customerPhone === $phone || $found->deliveryPhone === $phone)) {
+        // Order codes are sequential and guessable, so the code alone never reveals an order:
+        // the phone on the order is the second factor, and failed lookups are rate limited.
+        if ($code !== '' || $phone !== '') {
+            $limiterKey = 'order-track:'.$request->ip();
+            $found = null;
+
+            if ($code !== '' && $phone !== '' && ! RateLimiter::tooManyAttempts($limiterKey, 8)) {
+                $found = $this->orders->findByCode($code);
+                $normalized = $this->digits($phone);
+                $matches = $found !== null && $normalized !== '' && (
+                    $this->digits((string) $found->customerPhone) === $normalized
+                    || $this->digits((string) $found->deliveryPhone) === $normalized
+                );
+                $found = $matches ? $found : null;
+
+                if ($found === null) {
+                    RateLimiter::hit($limiterKey, 300);
+                }
+            }
+
+            if ($found !== null) {
                 $order = $found;
                 $orderPayments = $this->payments->listPayments(['order_id' => $order->id]);
             } else {
@@ -42,5 +61,13 @@ final class OrderTrackingController extends Controller
             'orderPayments' => $orderPayments,
             'notFound' => $notFound,
         ]);
+    }
+
+    /** Digits only, with the +84 / 84 country prefix folded to a leading 0. */
+    private function digits(string $phone): string
+    {
+        $digits = (string) preg_replace('/\D+/', '', $phone);
+
+        return str_starts_with($digits, '84') ? '0'.substr($digits, 2) : $digits;
     }
 }

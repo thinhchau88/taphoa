@@ -5,7 +5,7 @@
         $defaultAddr = collect($addresses)->firstWhere('isDefault', true) ?? ($addresses[0] ?? null);
     @endphp
 
-    <form method="POST" action="{{ route('checkout.place') }}" style="display: grid; grid-template-columns: 1fr 360px; gap: 24px; align-items: start;">
+    <form method="POST" action="{{ route('checkout.place') }}" class="layout-split layout-split--checkout">
         @csrf
         <input type="hidden" name="idempotency_key" value="{{ 'chk-' . auth('customer')->id() . '-' . md5(json_encode($cart->items) ?: '') }}">
 

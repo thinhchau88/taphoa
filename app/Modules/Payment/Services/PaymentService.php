@@ -29,6 +29,7 @@ use App\Shared\Money\Money;
 use App\Shared\Sequences\SequenceGenerator;
 use App\Shared\Support\BusinessTime;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Event;
 
 final class PaymentService implements PaymentProcessor
@@ -60,81 +61,94 @@ final class PaymentService implements PaymentProcessor
             }
         }
 
-        $payment = $this->db->transaction(function () use (
-            $orderId,
-            $methodCode,
-            $amount,
-            $tenderedAmount,
-            $referenceNo,
-            $idempotencyKey,
-            $actorAdminId,
-            $note,
-            $businessDate,
-        ): Payment {
-            $order = $this->orders->lockOrder($orderId);
+        try {
+            $payment = $this->db->transaction(function () use (
+                $orderId,
+                $methodCode,
+                $amount,
+                $tenderedAmount,
+                $referenceNo,
+                $idempotencyKey,
+                $actorAdminId,
+                $note,
+                $businessDate,
+            ): Payment {
+                $order = $this->orders->lockOrder($orderId);
 
-            if ($order->status === OrderStatus::CANCELLED) {
-                throw new BusinessException('Không thể ghi nhận thanh toán cho đơn hàng đã hủy.', 'payment.order_cancelled');
-            }
-
-            $applied = Money::fromDecimal($amount);
-            if ($applied->amount() <= 0) {
-                throw new BusinessException('Số tiền thanh toán phải lớn hơn 0.', 'payment.invalid_amount');
-            }
-
-            $tenderedDecimal = null;
-            $changeDecimal = null;
-            if ($tenderedAmount !== null && $tenderedAmount !== '') {
-                $tendered = Money::fromDecimal($tenderedAmount);
-                if ($tendered->lessThan($applied)) {
-                    throw new BusinessException('Số tiền khách đưa nhỏ hơn số tiền thanh toán.', 'payment.insufficient_tendered');
+                if ($order->status === OrderStatus::CANCELLED) {
+                    throw new BusinessException('Không thể ghi nhận thanh toán cho đơn hàng đã hủy.', 'payment.order_cancelled');
                 }
-                $tenderedDecimal = $tendered->toDecimal();
-                $changeDecimal = $tendered->subtract($applied)->toDecimal();
+
+                $applied = Money::fromDecimal($amount);
+                if ($applied->amount() <= 0) {
+                    throw new BusinessException('Số tiền thanh toán phải lớn hơn 0.', 'payment.invalid_amount');
+                }
+
+                $tenderedDecimal = null;
+                $changeDecimal = null;
+                if ($tenderedAmount !== null && $tenderedAmount !== '') {
+                    $tendered = Money::fromDecimal($tenderedAmount);
+                    if ($tendered->lessThan($applied)) {
+                        throw new BusinessException('Số tiền khách đưa nhỏ hơn số tiền thanh toán.', 'payment.insufficient_tendered');
+                    }
+                    $tenderedDecimal = $tendered->toDecimal();
+                    $changeDecimal = $tendered->subtract($applied)->toDecimal();
+                }
+
+                $this->orders->applyPaymentDelta($order->id, $applied->toDecimal());
+
+                $now = $this->time->now();
+                $code = $this->sequences->next('PAYMENT', 'PAY', $now);
+
+                $payment = Payment::query()->create([
+                    'code' => $code,
+                    'order_id' => $order->id,
+                    'customer_id' => $order->customerId,
+                    'direction' => PaymentDirection::IN->value,
+                    'purpose' => PaymentPurpose::ORDER_PAYMENT->value,
+                    'payment_method_code' => strtoupper($methodCode),
+                    'status' => PaymentStatus::SUCCEEDED->value,
+                    'amount' => $applied->toDecimal(),
+                    'tendered_amount' => $tenderedDecimal,
+                    'change_amount' => $changeDecimal,
+                    'reference_no' => $referenceNo !== null && trim($referenceNo) !== '' ? trim($referenceNo) : null,
+                    'idempotency_key' => $idempotencyKey,
+                    'note' => $note,
+                    'paid_at' => $now,
+                    'business_date' => $businessDate ?? $this->time->businessDate($now),
+                    'recorded_by_admin_id' => $actorAdminId,
+                ]);
+
+                $this->audit->record(
+                    module: 'Payment',
+                    action: 'payment.recorded',
+                    auditableType: 'PAYMENT',
+                    auditableId: $payment->id,
+                    new: [
+                        'order_id' => $order->id,
+                        'method' => $payment->payment_method_code,
+                        'amount' => $payment->amount,
+                    ],
+                    actor: [
+                        'type' => $actorAdminId !== null ? AuditLogger::ACTOR_ADMIN : AuditLogger::ACTOR_SYSTEM,
+                        'id' => $actorAdminId,
+                    ],
+                );
+
+                return $payment;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            // The same payment was submitted twice at once: the loser hit the unique idempotency key
+            // after the winner committed. Report the winner's payment instead of failing.
+            $existing = $idempotencyKey !== null
+                ? Payment::query()->with('gatewayTransaction')->where('idempotency_key', $idempotencyKey)->first()
+                : null;
+            if ($existing === null) {
+                throw $e;
             }
 
-            $this->orders->applyPaymentDelta($order->id, $applied->toDecimal());
-
-            $now = $this->time->now();
-            $code = $this->sequences->next('PAYMENT', 'PAY', $now);
-
-            $payment = Payment::query()->create([
-                'code' => $code,
-                'order_id' => $order->id,
-                'customer_id' => $order->customerId,
-                'direction' => PaymentDirection::IN->value,
-                'purpose' => PaymentPurpose::ORDER_PAYMENT->value,
-                'payment_method_code' => strtoupper($methodCode),
-                'status' => PaymentStatus::SUCCEEDED->value,
-                'amount' => $applied->toDecimal(),
-                'tendered_amount' => $tenderedDecimal,
-                'change_amount' => $changeDecimal,
-                'reference_no' => $referenceNo !== null && trim($referenceNo) !== '' ? trim($referenceNo) : null,
-                'idempotency_key' => $idempotencyKey,
-                'note' => $note,
-                'paid_at' => $now,
-                'business_date' => $businessDate ?? $this->time->businessDate($now),
-                'recorded_by_admin_id' => $actorAdminId,
-            ]);
-
-            $this->audit->record(
-                module: 'Payment',
-                action: 'payment.recorded',
-                auditableType: 'PAYMENT',
-                auditableId: $payment->id,
-                new: [
-                    'order_id' => $order->id,
-                    'method' => $payment->payment_method_code,
-                    'amount' => $payment->amount,
-                ],
-                actor: [
-                    'type' => $actorAdminId !== null ? AuditLogger::ACTOR_ADMIN : AuditLogger::ACTOR_SYSTEM,
-                    'id' => $actorAdminId,
-                ],
-            );
-
-            return $payment;
-        });
+            return $this->toPaymentData($existing);
+        }
 
         Event::dispatch(new PaymentSucceeded(
             paymentId: $payment->id,

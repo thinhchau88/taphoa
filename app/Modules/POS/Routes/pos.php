@@ -12,11 +12,11 @@ Route::middleware(['auth:admin', 'active.account'])->group(function (): void {
         ->name('index');
 
     Route::get('/products', [PosController::class, 'products'])
-        ->middleware('permission:pos.sell')
+        ->middleware(['permission:pos.sell', 'throttle:120,1'])
         ->name('products');
 
     Route::get('/customers', [PosController::class, 'customers'])
-        ->middleware('permission:pos.sell')
+        ->middleware(['permission:pos.sell', 'throttle:60,1'])
         ->name('customers');
 
     Route::get('/cart', [PosController::class, 'showCart'])

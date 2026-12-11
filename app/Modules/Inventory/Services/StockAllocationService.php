@@ -202,20 +202,21 @@ final class StockAllocationService implements StockAllocator
             $warehouseId,
             &$touchedUnits,
         ): void {
-            $reservations = InventoryReservation::query()
-                ->where('reference_type', $referenceType)
-                ->where('reference_id', $referenceId)
-                ->where('status', ReservationStatus::ACTIVE->value)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
+            // Lock order is stock row -> reservations -> balances everywhere (reserve() takes the
+            // stock rows first as well). Locking the reservations first and the stock second made
+            // a release/issue deadlock with any other order touching the same unit.
+            $unitIds = $this->activeReservationUnitIds($referenceType, $referenceId);
+            if ($unitIds === []) {
+                return;
+            }
+
+            $lockedStocks = $this->lockStocksByUnitIds($warehouseId, $unitIds);
+            $reservations = $this->lockActiveReservations($referenceType, $referenceId);
 
             if ($reservations->isEmpty()) {
                 return;
             }
 
-            $unitIds = $reservations->pluck('product_variant_unit_id')->map(fn ($id): int => (int) $id)->unique()->sort()->values()->all();
-            $lockedStocks = $this->lockStocksByUnitIds($warehouseId, $unitIds);
             $touchedUnits = $unitIds;
             $now = $this->time->now();
 
@@ -286,20 +287,19 @@ final class StockAllocationService implements StockAllocator
             $warehouseId,
             &$touchedUnits,
         ): array {
-            $reservations = InventoryReservation::query()
-                ->where('reference_type', $referenceType)
-                ->where('reference_id', $referenceId)
-                ->where('status', ReservationStatus::ACTIVE->value)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
+            // stock row -> reservations -> balances (see release())
+            $unitIds = $this->activeReservationUnitIds($referenceType, $referenceId);
+            if ($unitIds === []) {
+                throw new BusinessException('Không tìm thấy giữ hàng đang hoạt động để xuất kho.', 'inventory.no_active_reservation');
+            }
+
+            $lockedStocks = $this->lockStocksByUnitIds($warehouseId, $unitIds);
+            $reservations = $this->lockActiveReservations($referenceType, $referenceId);
 
             if ($reservations->isEmpty()) {
                 throw new BusinessException('Không tìm thấy giữ hàng đang hoạt động để xuất kho.', 'inventory.no_active_reservation');
             }
 
-            $unitIds = $reservations->pluck('product_variant_unit_id')->map(fn ($id): int => (int) $id)->unique()->sort()->values()->all();
-            $lockedStocks = $this->lockStocksByUnitIds($warehouseId, $unitIds);
             $touchedUnits = $unitIds;
             $now = $this->time->now();
             $today = $this->time->businessDate($now);
@@ -538,14 +538,15 @@ final class StockAllocationService implements StockAllocator
             $warehouseId,
             &$touchedUnitId,
         ): void {
-            $balance = InventoryBatchBalance::query()->lockForUpdate()->findOrFail($balanceId);
-            $touchedUnitId = $balance->product_variant_unit_id;
-
+            // stock row first, then the balance: the same order as every sale and receipt
+            $unitId = (int) InventoryBatchBalance::query()->findOrFail($balanceId)->product_variant_unit_id;
             $stock = InventoryStock::query()
                 ->where('warehouse_id', $warehouseId)
-                ->where('product_variant_unit_id', $balance->product_variant_unit_id)
+                ->where('product_variant_unit_id', $unitId)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $balance = InventoryBatchBalance::query()->lockForUpdate()->findOrFail($balanceId);
+            $touchedUnitId = $balance->product_variant_unit_id;
 
             $costMoney = Money::of($costAmount);
             $now = $this->time->now();
@@ -588,6 +589,40 @@ final class StockAllocationService implements StockAllocator
         });
 
         Event::dispatch(new StockLevelChanged([$touchedUnitId]));
+    }
+
+    /**
+     * Units of a document's active reservations, read without locks so the stock rows can be
+     * locked before the reservations.
+     *
+     * @return list<int>
+     */
+    private function activeReservationUnitIds(string $referenceType, int $referenceId): array
+    {
+        return InventoryReservation::query()
+            ->where('reference_type', $referenceType)
+            ->where('reference_id', $referenceId)
+            ->where('status', ReservationStatus::ACTIVE->value)
+            ->pluck('product_variant_unit_id')
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return Collection<int, InventoryReservation>
+     */
+    private function lockActiveReservations(string $referenceType, int $referenceId): Collection
+    {
+        return InventoryReservation::query()
+            ->where('reference_type', $referenceType)
+            ->where('reference_id', $referenceId)
+            ->where('status', ReservationStatus::ACTIVE->value)
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
     }
 
     /**

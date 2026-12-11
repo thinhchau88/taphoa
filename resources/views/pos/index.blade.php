@@ -166,6 +166,7 @@
     <script>
         (function () {
             const csrf = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+            const esc = (val) => String(val ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
             const fmt = (val) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(val || 0))) + ' ₫';
             let currentCart = @json($cart);
 
@@ -209,8 +210,8 @@
                         const tr = document.createElement('tr');
                         tr.innerHTML = `
                             <td>
-                                <div class="fw-semibold">${item.product_name}</div>
-                                <div class="small text-secondary">${item.unit_name} · ${fmt(item.unit_price)}</div>
+                                <div class="fw-semibold">${esc(item.product_name)}</div>
+                                <div class="small text-secondary">${esc(item.unit_name)} · ${fmt(item.unit_price)}</div>
                             </td>
                             <td>
                                 <input type="number" min="1" max="${item.available_quantity}" value="${item.quantity}"
@@ -257,9 +258,9 @@
                              style="cursor: ${disabled ? 'not-allowed' : 'pointer'};">
                             <div class="card-body p-2 d-flex flex-column justify-content-between">
                                 <div>
-                                    <div class="fw-semibold text-truncate">${item.productName}</div>
-                                    <div class="small text-secondary text-truncate">${item.variantName ? item.variantName + ' · ' : ''}${item.unitName}</div>
-                                    <div class="small text-muted"><code>${item.sku}</code></div>
+                                    <div class="fw-semibold text-truncate">${esc(item.productName)}</div>
+                                    <div class="small text-secondary text-truncate">${item.variantName ? esc(item.variantName) + ' · ' : ''}${esc(item.unitName)}</div>
+                                    <div class="small text-muted"><code>${esc(item.sku)}</code></div>
                                 </div>
                                 <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top">
                                     <span class="fw-bold text-primary">${item.hasPrice ? fmt(item.unitPrice) : 'Chưa có giá'}</span>

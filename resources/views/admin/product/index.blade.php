@@ -89,5 +89,6 @@
                 @endforelse
             </tbody>
         </x-admin.table>
+        <div class="mt-3">{{ $products->links('pagination::bootstrap-5') }}</div>
     </x-admin.card>
 </x-layouts.admin>

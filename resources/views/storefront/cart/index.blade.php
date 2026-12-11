@@ -9,7 +9,7 @@
             <x-storefront.button :href="route('products.index')" variant="primary">Khám phá sản phẩm</x-storefront.button>
         </div>
     @else
-        <div style="display: grid; grid-template-columns: 1fr 320px; gap: 24px; align-items: start;">
+        <div class="layout-split layout-split--summary">
             <div class="panel">
                 <x-storefront.table>
                     <thead>

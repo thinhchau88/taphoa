@@ -128,6 +128,11 @@ final class OrderService implements OrderDirectory, OrderPort
 
         if (isset($filters['q']) && is_string($filters['q']) && trim($filters['q']) !== '') {
             $q = '%'.trim($filters['q']).'%';
+            // A text search usually matches a handful of rows. With idx_orders_ordered_at present the optimizer
+            // prefers walking that index in order and fetching every row to test the LIKE (3x slower than scanning
+            // and sorting the few matches, measured on 50,000 orders). Ordering by the expression `ordered_at + 0`
+            // yields the same order but keeps the optimizer off that index for this branch.
+            $query->reorder()->orderByRaw('ordered_at + 0 desc')->orderByDesc('id');
             $query->where(function ($sub) use ($q): void {
                 $sub->where('code', 'like', $q)
                     ->orWhere('customer_name', 'like', $q)
@@ -291,38 +296,57 @@ final class OrderService implements OrderDirectory, OrderPort
     {
         $order = $this->db->transaction(function () use ($orderId, $pieces): Order {
             $order = Order::query()->lockForUpdate()->findOrFail($orderId);
-            $items = OrderItem::query()->where('order_id', $order->id)->lockForUpdate()->get();
+            $items = OrderItem::query()->where('order_id', $order->id)->orderBy('id')->lockForUpdate()->get();
             $now = $this->time->now();
 
-            $piecesByUnitId = [];
+            // Pieces come back per unit in line order, not per line. Two lines of the same unit
+            // (the same product added twice) must each get exactly their own quantity, so the
+            // pieces are handed out line by line and a piece that straddles two lines is split
+            // (its cost proportionally, the last part taking the remainder).
+            /** @var array<int, list<array{piece: ReservationPieceData, quantity: int, cost: Money}>> $queues */
+            $queues = [];
             foreach ($pieces as $piece) {
-                $piecesByUnitId[$piece->variantUnitId][] = $piece;
+                $queues[$piece->variantUnitId][] = [
+                    'piece' => $piece,
+                    'quantity' => $piece->quantity,
+                    'cost' => $piece->costAmount ?? Money::zero(),
+                ];
             }
 
             $orderCost = Money::zero();
 
             foreach ($items as $item) {
-                $itemPieces = $piecesByUnitId[$item->product_variant_unit_id] ?? [];
-                $piecesByUnitId[$item->product_variant_unit_id] = [];
+                $unitId = (int) $item->product_variant_unit_id;
+                $need = (int) $item->quantity;
                 $itemCost = Money::zero();
                 $itemQty = 0;
 
-                foreach ($itemPieces as $piece) {
-                    $pieceTotal = $piece->costAmount ?? Money::zero();
-                    $unitCost = $piece->quantity > 0 ? $pieceTotal->ratio(1, $piece->quantity) : Money::zero();
+                while ($need > 0 && ($queues[$unitId] ?? []) !== []) {
+                    $head = $queues[$unitId][0];
+                    $take = min($need, $head['quantity']);
+                    $takeCost = $take === $head['quantity'] ? $head['cost'] : $head['cost']->ratio($take, $head['quantity']);
+                    $unitCost = $takeCost->ratio(1, $take);
 
                     OrderItemAllocation::query()->create([
                         'order_item_id' => $item->id,
-                        'inventory_batch_id' => $piece->batchId,
-                        'inventory_batch_balance_id' => $piece->balanceId,
-                        'quantity' => $piece->quantity,
+                        'inventory_batch_id' => $head['piece']->batchId,
+                        'inventory_batch_balance_id' => $head['piece']->balanceId,
+                        'quantity' => $take,
                         'unit_cost' => bcdiv((string) $unitCost->amount(), '1', 4),
-                        'total_cost' => $pieceTotal->toDecimal(),
+                        'total_cost' => $takeCost->toDecimal(),
                         'created_at' => $now,
                     ]);
 
-                    $itemCost = $itemCost->add($pieceTotal);
-                    $itemQty += $piece->quantity;
+                    $itemCost = $itemCost->add($takeCost);
+                    $itemQty += $take;
+                    $need -= $take;
+
+                    if ($take === $head['quantity']) {
+                        array_shift($queues[$unitId]);
+                    } else {
+                        $queues[$unitId][0]['quantity'] = $head['quantity'] - $take;
+                        $queues[$unitId][0]['cost'] = $head['cost']->subtract($takeCost);
+                    }
                 }
 
                 if ($itemQty > 0) {
@@ -333,7 +357,6 @@ final class OrderService implements OrderDirectory, OrderPort
                     $orderCost = $orderCost->add($itemCost);
                 }
             }
-
             $order->cost_total = $orderCost->toDecimal();
             $order->save();
 
@@ -643,6 +666,11 @@ final class OrderService implements OrderDirectory, OrderPort
                 $this->stockAllocator->release('ORDER', $order->id, $trimmedReason, $adminId);
                 $order->inventory_status = OrderInventoryStatus::RELEASED;
             } elseif ($order->inventory_status === OrderInventoryStatus::ISSUED) {
+                // Plain read on purpose, taken after the order row lock (no consistent read has happened in
+                // this transaction before it, so the snapshot starts here and sees the shipment that
+                // committed while we waited). Do NOT lock these rows: a locking read gap-locks the end of
+                // order_item_allocations, which deadlocks with shipments that insert allocations while
+                // holding the stock row lock.
                 $allocations = OrderItemAllocation::query()
                     ->whereHas('orderItem', fn ($q) => $q->where('order_id', $order->id))
                     ->get();

@@ -24,10 +24,14 @@ Route::post('/gio-hang/xoa-tat-ca', [CartController::class, 'clear'])->name('car
 
 Route::middleware(['auth:customer', 'active.account'])->group(function (): void {
     Route::get('/thanh-toan', [CheckoutController::class, 'index'])->name('checkout.index');
-    Route::post('/thanh-toan', [CheckoutController::class, 'place'])->name('checkout.place');
+    Route::post('/thanh-toan', [CheckoutController::class, 'place'])
+        ->middleware('throttle:15,1')
+        ->name('checkout.place');
 });
 
-Route::get('/tra-cuu-don-hang', [OrderTrackingController::class, 'track'])->name('orders.track');
+Route::get('/tra-cuu-don-hang', [OrderTrackingController::class, 'track'])
+    ->middleware('throttle:20,1')
+    ->name('orders.track');
 
 Route::get('/gioi-thieu', [PageController::class, 'show'])->defaults('slug', 'about')->name('pages.about');
 Route::get('/lien-he', [PageController::class, 'show'])->defaults('slug', 'contact')->name('pages.contact');

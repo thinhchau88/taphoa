@@ -1,5 +1,5 @@
 <x-layouts.storefront :title="$seoTitle" :description="$seoDescription" :canonical="$canonicalUrl" :breadcrumbs="[['label' => 'Sản phẩm']]">
-    <div style="display: grid; grid-template-columns: 260px 1fr; gap: 24px; align-items: start;">
+    <div class="layout-split layout-split--aside">
         {{-- Sidebar Filters --}}
         <aside class="panel">
             <h2 style="font-size: 18px; margin-bottom: 14px;">Bộ lọc sản phẩm</h2>
@@ -29,7 +29,7 @@
                     </select>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                <div class="form-cols form-cols--2" style="gap: 8px;">
                     <div>
                         <label for="f-pmin" style="font-weight: 600; font-size: 13px;">Giá từ</label>
                         <input id="f-pmin" type="number" name="price_min" value="{{ $filters['price_min'] }}" min="0" style="width: 100%; padding: 8px; border: 1px solid var(--color-border); border-radius: var(--radius-sm);">
@@ -88,7 +88,7 @@
                             <div>
                                 @if ($card->product->primaryImagePath())
                                     <a href="{{ route('products.show', $card->product->slug) }}" style="display: block; margin-bottom: 10px; border-radius: var(--radius-sm); overflow: hidden; background: var(--color-surface-soft); aspect-ratio: 1 / 1;">
-                                        <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($card->product->primaryImagePath()) }}" alt="{{ $card->product->name }}" style="width: 100%; height: 100%; object-fit: cover;">
+                                        <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($card->product->primaryImagePath()) }}" alt="{{ $card->product->name }}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;">
                                     </a>
                                 @endif
                                 <a href="{{ route('products.show', $card->product->slug) }}" style="font-weight: 600; display: block; margin-bottom: 4px;">
