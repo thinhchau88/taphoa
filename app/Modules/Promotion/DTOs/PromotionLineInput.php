@@ -12,5 +12,6 @@ final readonly class PromotionLineInput
         public int $variantUnitId,
         public int $quantity,
         public string $unitPrice,
+        public ?string $lineTotal = null,
     ) {}
 }

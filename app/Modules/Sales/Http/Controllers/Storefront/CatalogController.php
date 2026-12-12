@@ -100,6 +100,7 @@ final class CatalogController extends Controller
             'detail' => $detail,
             'product' => $detail->product,
             'unitPrices' => $detail->unitPrices,
+            'unitDiscounts' => $detail->unitDiscounts,
             'unitAvailability' => $unitAvailability,
             'relatedProducts' => $related,
             'seoTitle' => $detail->product->metaTitle ?: $detail->product->name,

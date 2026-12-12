@@ -84,7 +84,7 @@
             @else
                 <div class="product-grid product-grid--4">
                     @foreach ($catalog['items'] as $card)
-                        <x-storefront.product-card :card="$card" :is-in-stock="$card->isInStock" :show-stock-badge="true" />
+                        <x-storefront.product-card :card="$card" :discount="$card->discount?->toCardArray()" :is-in-stock="$card->isInStock" :show-stock-badge="true" />
                     @endforeach
                 </div>
 

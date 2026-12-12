@@ -15,6 +15,7 @@ use App\Modules\Product\Http\Requests\UpdateProductRequest;
 use App\Shared\Contracts\AuthorizableAdmin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
@@ -52,6 +53,8 @@ final class ProductController extends Controller
             'brands' => $this->brands->listActive(),
             'units' => $this->products->listUnits(),
             'attributes' => $this->attributes->listAll(),
+            'relatedProducts' => [],
+            'relatedCandidates' => [],
         ]);
     }
 
@@ -68,14 +71,7 @@ final class ProductController extends Controller
             'is_featured' => $request->boolean('is_featured'),
         ], $actor->adminId(), $actor->adminName());
 
-        if ($request->hasFile('images')) {
-            foreach ((array) $request->file('images') as $index => $file) {
-                $path = $file->store('products', 'public');
-                if (is_string($path)) {
-                    $this->products->addImage($product->id, $path, $product->name, $index === 0);
-                }
-            }
-        }
+        $this->storeUploadedImages($request, $product->id, $product->name, markFirstPrimary: true);
 
         return redirect()->route('admin.products.edit', $product->id)->with('success', 'Đã tạo sản phẩm mới.');
     }
@@ -85,12 +81,17 @@ final class ProductController extends Controller
         $product = $this->products->find($productId);
         abort_if($product === null, 404);
 
+        $relatedProducts = $this->products->listRelatedProductsAdmin($productId);
+        $linkedIds = array_map(static fn ($link): int => $link->relatedProductId, $relatedProducts);
+
         return view('admin.product.form', [
             'product' => $product,
             'categories' => $this->categories->listActive(),
             'brands' => $this->brands->listActive(),
             'units' => $this->products->listUnits(),
             'attributes' => $this->attributes->listAll(),
+            'relatedProducts' => $relatedProducts,
+            'relatedCandidates' => $this->products->listRelatedCandidates($productId, $linkedIds),
         ]);
     }
 
@@ -107,14 +108,7 @@ final class ProductController extends Controller
             'is_featured' => $request->boolean('is_featured'),
         ], $actor->adminId(), $actor->adminName());
 
-        if ($request->hasFile('images')) {
-            foreach ((array) $request->file('images') as $file) {
-                $path = $file->store('products', 'public');
-                if (is_string($path)) {
-                    $this->products->addImage($product->id, $path, $product->name);
-                }
-            }
-        }
+        $this->storeUploadedImages($request, $product->id, $product->name, markFirstPrimary: false);
 
         return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã cập nhật sản phẩm.');
     }
@@ -175,10 +169,151 @@ final class ProductController extends Controller
         return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã xóa biến thể.');
     }
 
+    public function uploadImages(Request $request, int $productId): RedirectResponse
+    {
+        $product = $this->products->find($productId);
+        abort_if($product === null, 404);
+
+        $request->validate([
+            'images' => ['required', 'array', 'min:1'],
+            'images.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+        ], [
+            'images.required' => 'Vui lòng chọn ít nhất một hình ảnh.',
+            'images.*.image' => 'Tệp tải lên phải là hình ảnh hợp lệ.',
+            'images.*.mimes' => 'Chỉ hỗ trợ định dạng JPG, PNG hoặc WEBP.',
+            'images.*.max' => 'Mỗi hình ảnh không vượt quá 3 MB.',
+        ]);
+
+        $count = $this->storeUploadedImages($request, $productId, $product->name, markFirstPrimary: false);
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', "Đã tải lên {$count} hình ảnh.");
+    }
+
+    public function setPrimaryImage(int $productId, int $imageId): RedirectResponse
+    {
+        $this->products->setPrimaryImage($productId, $imageId);
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã cập nhật ảnh đại diện sản phẩm.');
+    }
+
+    public function reorderImages(Request $request, int $productId): RedirectResponse
+    {
+        $data = $request->validate([
+            'orders' => ['required', 'array', 'min:1'],
+            'orders.*' => ['required', 'integer', 'min:0'],
+        ]);
+
+        /** @var array<int|string, int|string> $orders */
+        $orders = $data['orders'];
+        $pairs = [];
+        foreach ($orders as $imgId => $orderVal) {
+            $pairs[] = ['id' => (int) $imgId, 'order' => (int) $orderVal];
+        }
+        usort($pairs, static fn (array $a, array $b): int => [$a['order'], $a['id']] <=> [$b['order'], $b['id']]);
+        $orderedIds = array_map(static fn (array $p): int => $p['id'], $pairs);
+
+        $this->products->reorderImages($productId, $orderedIds);
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã cập nhật thứ tự hình ảnh.');
+    }
+
+    public function replaceImage(Request $request, int $productId, int $imageId): RedirectResponse
+    {
+        $product = $this->products->find($productId);
+        abort_if($product === null, 404);
+
+        $request->validate([
+            'image' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+        ], [
+            'image.required' => 'Vui lòng chọn ảnh thay thế.',
+            'image.image' => 'Tệp tải lên phải là hình ảnh hợp lệ.',
+            'image.mimes' => 'Chỉ hỗ trợ định dạng JPG, PNG hoặc WEBP.',
+            'image.max' => 'Hình ảnh không vượt quá 3 MB.',
+        ]);
+
+        $file = $request->file('image');
+        if ($file instanceof UploadedFile) {
+            $disk = (string) config('filesystems.media_disk', 'public');
+            $path = $file->store('products', $disk);
+            if (is_string($path)) {
+                $this->products->replaceImage($productId, $imageId, $path, $product->name);
+            }
+        }
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã thay thế hình ảnh.');
+    }
+
     public function destroyImage(int $productId, int $imageId): RedirectResponse
     {
         $this->products->removeImage($productId, $imageId);
 
         return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã xóa ảnh.');
+    }
+
+    public function addRelatedProduct(Request $request, int $productId): RedirectResponse
+    {
+        $data = $request->validate([
+            'related_product_id' => ['required', 'integer', 'min:1'],
+            'sort_order' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        $this->products->addRelatedProduct(
+            productId: $productId,
+            relatedProductId: (int) $data['related_product_id'],
+            sortOrder: isset($data['sort_order']) ? (int) $data['sort_order'] : null,
+        );
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã thêm sản phẩm liên quan.');
+    }
+
+    public function reorderRelatedProducts(Request $request, int $productId): RedirectResponse
+    {
+        $data = $request->validate([
+            'orders' => ['required', 'array', 'min:1'],
+            'orders.*' => ['required', 'integer', 'min:0'],
+        ]);
+
+        /** @var array<int|string, int|string> $orders */
+        $orders = $data['orders'];
+        $pairs = [];
+        foreach ($orders as $relId => $orderVal) {
+            $pairs[] = ['id' => (int) $relId, 'order' => (int) $orderVal];
+        }
+        usort($pairs, static fn (array $a, array $b): int => [$a['order'], $a['id']] <=> [$b['order'], $b['id']]);
+        $orderedIds = array_map(static fn (array $p): int => $p['id'], $pairs);
+
+        $this->products->reorderRelatedProducts($productId, $orderedIds);
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã cập nhật thứ tự sản phẩm liên quan.');
+    }
+
+    public function removeRelatedProduct(int $productId, int $relatedProductId): RedirectResponse
+    {
+        $this->products->removeRelatedProduct($productId, $relatedProductId);
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã gỡ sản phẩm liên quan.');
+    }
+
+    private function storeUploadedImages(Request $request, int $productId, string $altText, bool $markFirstPrimary): int
+    {
+        if (! $request->hasFile('images')) {
+            return 0;
+        }
+
+        $disk = (string) config('filesystems.media_disk', 'public');
+        $stored = 0;
+
+        foreach ((array) $request->file('images') as $index => $file) {
+            if (! $file instanceof UploadedFile) {
+                continue;
+            }
+            $path = $file->store('products', $disk);
+            if (is_string($path)) {
+                $this->products->addImage($productId, $path, $altText, $markFirstPrimary && $index === 0);
+                $stored++;
+            }
+        }
+
+        return $stored;
     }
 }

@@ -43,9 +43,38 @@ Route::middleware(['auth:admin', 'active.account'])->group(function (): void {
         ->middleware('permission:products.update')
         ->name('products.variants.destroy');
 
+    Route::post('products/{productId}/images', [ProductController::class, 'uploadImages'])
+        ->middleware('permission:products.update')
+        ->name('products.images.store');
+
+    Route::patch('products/{productId}/images/{imageId}/primary', [ProductController::class, 'setPrimaryImage'])
+        ->middleware('permission:products.update')
+        ->name('products.images.primary');
+
+    Route::patch('products/{productId}/images/reorder', [ProductController::class, 'reorderImages'])
+        ->middleware('permission:products.update')
+        ->name('products.images.reorder');
+
+    Route::post('products/{productId}/images/{imageId}/replace', [ProductController::class, 'replaceImage'])
+        ->middleware('permission:products.update')
+        ->name('products.images.replace');
+
     Route::delete('products/{productId}/images/{imageId}', [ProductController::class, 'destroyImage'])
         ->middleware('permission:products.update')
         ->name('products.images.destroy');
+
+    // Directional related products
+    Route::post('products/{productId}/related', [ProductController::class, 'addRelatedProduct'])
+        ->middleware('permission:products.update')
+        ->name('products.related.store');
+
+    Route::patch('products/{productId}/related/reorder', [ProductController::class, 'reorderRelatedProducts'])
+        ->middleware('permission:products.update')
+        ->name('products.related.reorder');
+
+    Route::delete('products/{productId}/related/{relatedProductId}', [ProductController::class, 'removeRelatedProduct'])
+        ->middleware('permission:products.update')
+        ->name('products.related.destroy');
 
     // Dynamic attributes
     Route::get('attributes', [AttributeController::class, 'index'])

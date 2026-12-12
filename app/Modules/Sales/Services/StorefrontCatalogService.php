@@ -13,6 +13,7 @@ use App\Modules\Product\Contracts\ProductCatalog;
 use App\Modules\Product\DTOs\ProductData;
 use App\Modules\Product\Enums\ProductStatus;
 use App\Modules\Product\Enums\VariantStatus;
+use App\Modules\Promotion\Contracts\ProductDiscountResolver;
 use App\Modules\Sales\Contracts\StorefrontCatalogQuery;
 use App\Modules\Sales\DTOs\StorefrontProductCardData;
 use App\Modules\Sales\DTOs\StorefrontProductDetailData;
@@ -24,6 +25,7 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
         private readonly PriceResolver $pricing,
         private readonly CustomerDirectory $customers,
         private readonly StockQuery $stockQuery,
+        private readonly ProductDiscountResolver $productDiscounts,
     ) {}
 
     /**
@@ -54,7 +56,9 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
         }
         $sellableByUnit = $this->stockQuery->sellableAvailabilityMany($defaultUnitIds);
 
-        return array_map(function (ProductData $product) use ($customer, $groupId, $priceListId, $sellableByUnit): StorefrontProductCardData {
+        $resolvedPricesByProduct = [];
+        $discountTargets = [];
+        foreach ($items as $index => $product) {
             $defaultVariant = $product->defaultVariant();
             $defaultUnit = $defaultVariant?->basisUnit();
 
@@ -68,6 +72,25 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
                 ))
                 : ResolvedPrice::missing('Sản phẩm chưa có đơn vị bán.');
 
+            $resolvedPricesByProduct[$index] = $price;
+
+            if ($defaultUnit !== null && $price->found && $price->unitPrice !== null) {
+                $discountTargets[] = [
+                    'product_id' => $product->id,
+                    'variant_unit_id' => $defaultUnit->id,
+                    'unit_price' => $price->unitPrice,
+                ];
+            }
+        }
+
+        $discountsByUnit = $this->productDiscounts->resolveMany($discountTargets);
+
+        $cards = [];
+        foreach ($items as $index => $product) {
+            $defaultVariant = $product->defaultVariant();
+            $defaultUnit = $defaultVariant?->basisUnit();
+            $price = $resolvedPricesByProduct[$index];
+
             $isInStock = $product->status === ProductStatus::ACTIVE
                 && $defaultVariant !== null
                 && $defaultVariant->status === VariantStatus::ACTIVE
@@ -76,13 +99,16 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
                 && $defaultUnit->isSellableOnline
                 && (($sellableByUnit[$defaultUnit->id] ?? 0) > 0);
 
-            return new StorefrontProductCardData(
+            $cards[] = new StorefrontProductCardData(
                 product: $product,
                 defaultVariantUnitId: $defaultUnit?->id,
                 price: $price,
                 isInStock: $isInStock,
+                discount: $defaultUnit !== null ? ($discountsByUnit[$defaultUnit->id] ?? null) : null,
             );
-        }, $items);
+        }
+
+        return $cards;
     }
 
     /**
@@ -137,9 +163,11 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
         $attrValueIds = $filters['attribute_value_ids'] ?? [];
 
         $filtered = array_values(array_filter($cards, function (StorefrontProductCardData $card) use ($priceMin, $priceMax, $attrValueIds): bool {
-            $amount = $card->price->found && $card->price->unitPrice !== null
-                ? $card->price->unitPrice->amount()
-                : null;
+            $amount = $card->discount !== null
+                ? $card->discount->finalUnitPrice->amount()
+                : ($card->price->found && $card->price->unitPrice !== null
+                    ? $card->price->unitPrice->amount()
+                    : null);
 
             if ($priceMin !== null && ($amount === null || $amount < $priceMin)) {
                 return false;
@@ -165,12 +193,14 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
 
         $sort = $filters['sort'] ?? 'newest';
         usort($filtered, function (StorefrontProductCardData $a, StorefrontProductCardData $b) use ($sort): int {
-            $pa = $a->price->unitPrice?->amount() ?? PHP_INT_MAX;
-            $pb = $b->price->unitPrice?->amount() ?? PHP_INT_MAX;
+            $aEff = $a->discount?->finalUnitPrice->amount() ?? $a->price->unitPrice?->amount();
+            $bEff = $b->discount?->finalUnitPrice->amount() ?? $b->price->unitPrice?->amount();
+            $pa = $aEff ?? PHP_INT_MAX;
+            $pb = $bEff ?? PHP_INT_MAX;
 
             return match ($sort) {
                 'price_asc' => $pa <=> $pb,
-                'price_desc' => ($b->price->unitPrice?->amount() ?? -1) <=> ($a->price->unitPrice?->amount() ?? -1),
+                'price_desc' => ($bEff ?? -1) <=> ($aEff ?? -1),
                 'featured' => ($b->product->isFeatured ? 1 : 0) <=> ($a->product->isFeatured ? 1 : 0),
                 default => $b->product->id <=> $a->product->id,
             };
@@ -202,42 +232,53 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
         $priceListId = $customer?->priceListId;
 
         $unitPrices = [];
+        $discountTargets = [];
         foreach ($product->variants as $variant) {
             foreach ($variant->units as $unit) {
                 if (! $unit->isActive) {
                     continue;
                 }
 
-                $unitPrices[$unit->id] = $this->pricing->resolve(new PriceQuery(
+                $resolved = $this->pricing->resolve(new PriceQuery(
                     variantUnitId: $unit->id,
                     quantity: 1,
                     customerId: $customer?->id,
                     customerGroupId: $groupId,
                     customerPriceListId: $priceListId,
                 ));
+                $unitPrices[$unit->id] = $resolved;
+
+                if ($resolved->found && $resolved->unitPrice !== null) {
+                    $discountTargets[] = [
+                        'product_id' => $product->id,
+                        'variant_unit_id' => $unit->id,
+                        'unit_price' => $resolved->unitPrice,
+                    ];
+                }
             }
         }
+
+        $unitDiscounts = $this->productDiscounts->resolveMany($discountTargets);
 
         return new StorefrontProductDetailData(
             product: $product,
             unitPrices: $unitPrices,
+            unitDiscounts: $unitDiscounts,
         );
     }
 
     /**
+     * Directional Admin-configured related products (active, non-deleted only, ordered by sort_order ASC, id ASC).
+     *
      * @return list<StorefrontProductCardData>
      */
-    public function relatedProducts(int $productId, int $categoryId, ?int $customerId = null, int $limit = 4): array
+    public function relatedProducts(int $productId, int $categoryId, ?int $customerId = null, int $limit = 10): array
     {
-        // One extra row, because the product itself may be in the category's first rows; only the
-        // cards that are actually shown get priced.
-        $products = $this->products->listStorefront(['category_id' => $categoryId], $limit + 1);
+        $related = $this->products->listActiveRelatedProducts($productId, $limit);
+        if ($related === []) {
+            return [];
+        }
 
-        $related = array_values(array_filter(
-            $products,
-            fn (ProductData $p): bool => $p->id !== $productId,
-        ));
-
-        return $this->cards(array_slice($related, 0, $limit), $customerId);
+        return $this->cards($related, $customerId);
     }
 }

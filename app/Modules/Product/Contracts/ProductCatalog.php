@@ -7,6 +7,7 @@ namespace App\Modules\Product\Contracts;
 use App\Modules\Product\DTOs\ProductData;
 use App\Modules\Product\DTOs\ProductImageData;
 use App\Modules\Product\DTOs\ProductVariantData;
+use App\Modules\Product\DTOs\RelatedProductLinkData;
 use App\Modules\Product\DTOs\SellableUnitData;
 use App\Modules\Product\DTOs\UnitData;
 use App\Modules\Product\DTOs\VariantUnitData;
@@ -76,7 +77,54 @@ interface ProductCatalog
 
     public function addImage(int $productId, string $path, ?string $altText = null, bool $isPrimary = false, ?int $variantId = null): ProductImageData;
 
+    public function setPrimaryImage(int $productId, int $imageId): ProductImageData;
+
+    /**
+     * @param  list<int>  $orderedImageIds
+     */
+    public function reorderImages(int $productId, array $orderedImageIds): void;
+
+    public function replaceImage(int $productId, int $imageId, string $newPath, ?string $altText = null): ProductImageData;
+
     public function removeImage(int $productId, int $imageId): void;
+
+    /**
+     * All directional related product links for Admin management (including inactive or soft-deleted targets).
+     *
+     * @return list<RelatedProductLinkData>
+     */
+    public function listRelatedProductsAdmin(int $productId): array;
+
+    /**
+     * Active, non-deleted related products for Storefront display, ordered by sort_order ASC, id ASC.
+     *
+     * @return list<ProductData>
+     */
+    public function listActiveRelatedProducts(int $productId, int $limit = 12): array;
+
+    /**
+     * Lightweight list of active products eligible to be linked as related products in Admin.
+     *
+     * @param  list<int>  $excludeRelatedIds
+     * @return list<array{id: int, name: string, status: string}>
+     */
+    public function listRelatedCandidates(int $excludeProductId, array $excludeRelatedIds = []): array;
+
+    public function addRelatedProduct(int $productId, int $relatedProductId, ?int $sortOrder = null): void;
+
+    public function removeRelatedProduct(int $productId, int $relatedProductId): void;
+
+    /**
+     * @param  list<int>  $orderedRelatedProductIds
+     */
+    public function reorderRelatedProducts(int $productId, array $orderedRelatedProductIds): void;
+
+    /**
+     * Replace all directional related product links for a product in exact order.
+     *
+     * @param  list<int>  $orderedRelatedProductIds
+     */
+    public function syncRelatedProducts(int $productId, array $orderedRelatedProductIds): void;
 
     /**
      * @param  array<string, mixed>  $attributes

@@ -106,7 +106,11 @@ final class CheckoutController extends Controller
             $cart->items,
         );
 
-        // One coupon per order; the engine decides which lines are eligible (see docs/promotion-management.md).
+        if ($request->has('promo_codes')) {
+            throw new BusinessException('Chỉ được áp dụng tối đa 1 mã khuyến mãi cho mỗi đơn hàng.', 'promotion.multiple_coupons_not_allowed');
+        }
+
+        // One coupon per order, evaluated strictly on post-product-discount eligible line totals.
         $orderDiscount = '0.00';
         $usageId = null;
         if (isset($data['promo_code']) && trim((string) $data['promo_code']) !== '') {
@@ -114,7 +118,13 @@ final class CheckoutController extends Controller
                 (string) $data['promo_code'],
                 $customerId,
                 array_map(
-                    fn ($item): PromotionLineInput => new PromotionLineInput($item->productId, $item->variantUnitId, $item->quantity, $item->unitPrice),
+                    fn ($item): PromotionLineInput => new PromotionLineInput(
+                        productId: $item->productId,
+                        variantUnitId: $item->variantUnitId,
+                        quantity: $item->quantity,
+                        unitPrice: $item->unitPrice,
+                        lineTotal: $item->lineTotal,
+                    ),
                     $cart->items,
                 ),
             );

@@ -1,5 +1,6 @@
 @php
     $subtotalFormatted = \App\Shared\Money\Money::fromDecimal($cart->subtotal)->format();
+    $productDiscountMoney = \App\Shared\Money\Money::fromDecimal($cart->productDiscountTotal);
 @endphp
 
 <div class="mini-cart__inner">
@@ -75,6 +76,12 @@
                         <div class="mini-cart__price-row">
                             <span class="mini-cart__unit-price">
                                 {{ $item->quantity }} × <strong>{{ \App\Shared\Money\Money::fromDecimal($item->unitPrice)->format() }}</strong>
+                                @if ($item->originalUnitPrice !== null)
+                                    <span class="mini-cart__old-price">{{ \App\Shared\Money\Money::fromDecimal($item->originalUnitPrice)->format() }}</span>
+                                @endif
+                                @if ($item->discountLabel !== null)
+                                    <span class="badge badge--sale mini-cart__discount-badge">{{ $item->discountLabel }}</span>
+                                @endif
                             </span>
                             <span class="mini-cart__line-total">
                                 {{ \App\Shared\Money\Money::fromDecimal($item->lineTotal)->format() }}
@@ -124,6 +131,12 @@
                 <span>Tổng số lượng:</span>
                 <strong>{{ $cart->totalQuantity }} sản phẩm</strong>
             </div>
+            @if ($productDiscountMoney->amount() > 0)
+                <div class="mini-cart__summary-row mini-cart__summary-row--discount">
+                    <span>Giảm giá sản phẩm:</span>
+                    <strong>-{{ $productDiscountMoney->format() }}</strong>
+                </div>
+            @endif
             <div class="mini-cart__subtotal-row">
                 <span>Tạm tính:</span>
                 <strong class="price mini-cart__subtotal">{{ $subtotalFormatted }}</strong>

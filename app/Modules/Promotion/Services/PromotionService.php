@@ -51,9 +51,14 @@ final class PromotionService implements PromotionDirectory
 
     public function evaluate(string $code, int $customerId, array $lines): PromotionResult
     {
+        $trimmedCode = trim($code);
+        if (preg_match('/[,;\s]+/', $trimmedCode) === 1) {
+            throw new BusinessException('Chỉ được áp dụng tối đa 1 mã khuyến mãi cho mỗi đơn hàng.', 'promotion.multiple_coupons_not_allowed');
+        }
+
         $promo = Promotion::query()
             ->tap(fn ($q) => $this->scopeActiveNow($q))
-            ->where('code', strtoupper(trim($code)))
+            ->where('code', strtoupper($trimmedCode))
             ->first();
 
         if ($promo === null) {
@@ -228,7 +233,13 @@ final class PromotionService implements PromotionDirectory
                 }
             }
 
-            $total = $total->add(Money::fromDecimal($line->unitPrice)->multiply($line->quantity));
+            $lineAmount = $line->lineTotal !== null
+                ? Money::fromDecimal($line->lineTotal)
+                : Money::fromDecimal($line->unitPrice)->multiply($line->quantity);
+
+            if ($lineAmount->amount() > 0) {
+                $total = $total->add($lineAmount);
+            }
         }
 
         return $total;

@@ -17,5 +17,7 @@ final readonly class CartData
         public string $subtotal,
         public array $items,
         public array $unavailableNotices = [],
+        public ?string $itemsGrossSubtotal = null,
+        public string $productDiscountTotal = '0.00',
     ) {}
 }

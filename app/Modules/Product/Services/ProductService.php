@@ -10,6 +10,7 @@ use App\Modules\Product\Contracts\ProductCatalog;
 use App\Modules\Product\DTOs\ProductData;
 use App\Modules\Product\DTOs\ProductImageData;
 use App\Modules\Product\DTOs\ProductVariantData;
+use App\Modules\Product\DTOs\RelatedProductLinkData;
 use App\Modules\Product\DTOs\SellableUnitData;
 use App\Modules\Product\DTOs\UnitData;
 use App\Modules\Product\DTOs\VariantUnitData;
@@ -22,6 +23,7 @@ use App\Modules\Product\Models\AttributeValue;
 use App\Modules\Product\Models\Product;
 use App\Modules\Product\Models\ProductBarcode;
 use App\Modules\Product\Models\ProductImage;
+use App\Modules\Product\Models\ProductRelation;
 use App\Modules\Product\Models\ProductVariant;
 use App\Modules\Product\Models\ProductVariantAttributeValue;
 use App\Modules\Product\Models\ProductVariantUnit;
@@ -34,6 +36,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 final class ProductService implements ProductCatalog
@@ -395,12 +398,22 @@ final class ProductService implements ProductCatalog
     public function addImage(int $productId, string $path, ?string $altText = null, bool $isPrimary = false, ?int $variantId = null): ProductImageData
     {
         $image = $this->db->transaction(function () use ($productId, $path, $altText, $isPrimary, $variantId): ProductImage {
-            Product::query()->findOrFail($productId);
+            Product::query()->lockForUpdate()->findOrFail($productId);
 
-            if ($isPrimary) {
-                ProductImage::query()->where('product_id', $productId)->update(['is_primary' => false]);
-            } elseif (! ProductImage::query()->where('product_id', $productId)->exists()) {
+            $existing = ProductImage::query()
+                ->where('product_id', $productId)
+                ->lockForUpdate()
+                ->get();
+
+            if ($existing->isEmpty()) {
                 $isPrimary = true;
+                $nextSort = 0;
+            } else {
+                if ($isPrimary) {
+                    ProductImage::query()->where('product_id', $productId)->update(['is_primary' => false]);
+                }
+                $maxSort = (int) $existing->max('sort_order');
+                $nextSort = $maxSort + 1;
             }
 
             return ProductImage::query()->create([
@@ -408,10 +421,355 @@ final class ProductService implements ProductCatalog
                 'product_variant_id' => $variantId,
                 'path' => $path,
                 'alt_text' => $altText,
+                'sort_order' => $nextSort,
                 'is_primary' => $isPrimary,
             ]);
         });
 
+        return $this->toImageData($image);
+    }
+
+    public function setPrimaryImage(int $productId, int $imageId): ProductImageData
+    {
+        $image = $this->db->transaction(function () use ($productId, $imageId): ProductImage {
+            Product::query()->lockForUpdate()->findOrFail($productId);
+
+            $target = ProductImage::query()
+                ->where('product_id', $productId)
+                ->lockForUpdate()
+                ->findOrFail($imageId);
+
+            ProductImage::query()
+                ->where('product_id', $productId)
+                ->where('id', '!=', $target->id)
+                ->update(['is_primary' => false]);
+
+            $target->is_primary = true;
+            $target->save();
+
+            return $target;
+        });
+
+        return $this->toImageData($image);
+    }
+
+    /**
+     * @param  list<int>  $orderedImageIds
+     */
+    public function reorderImages(int $productId, array $orderedImageIds): void
+    {
+        $this->db->transaction(function () use ($productId, $orderedImageIds): void {
+            Product::query()->lockForUpdate()->findOrFail($productId);
+
+            $existing = ProductImage::query()
+                ->where('product_id', $productId)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            if ($existing->isEmpty()) {
+                return;
+            }
+
+            $finalOrder = [];
+            foreach ($orderedImageIds as $id) {
+                $id = (int) $id;
+                if ($existing->has($id) && ! in_array($id, $finalOrder, true)) {
+                    $finalOrder[] = $id;
+                }
+            }
+            foreach ($existing->keys() as $id) {
+                $id = (int) $id;
+                if (! in_array($id, $finalOrder, true)) {
+                    $finalOrder[] = $id;
+                }
+            }
+
+            foreach ($finalOrder as $position => $id) {
+                ProductImage::query()
+                    ->where('product_id', $productId)
+                    ->where('id', $id)
+                    ->update(['sort_order' => $position + 1]);
+            }
+        });
+    }
+
+    public function replaceImage(int $productId, int $imageId, string $newPath, ?string $altText = null): ProductImageData
+    {
+        $oldPath = null;
+
+        $image = $this->db->transaction(function () use ($productId, $imageId, $newPath, $altText, &$oldPath): ProductImage {
+            Product::query()->lockForUpdate()->findOrFail($productId);
+
+            $target = ProductImage::query()
+                ->where('product_id', $productId)
+                ->lockForUpdate()
+                ->findOrFail($imageId);
+
+            $oldPath = $target->path;
+            $target->path = $newPath;
+            if ($altText !== null) {
+                $target->alt_text = $altText;
+            }
+            $target->save();
+
+            return $target;
+        });
+
+        if (is_string($oldPath) && $oldPath !== '' && $oldPath !== $newPath) {
+            $this->deleteMediaIfUnreferenced($oldPath);
+        }
+
+        return $this->toImageData($image);
+    }
+
+    public function removeImage(int $productId, int $imageId): void
+    {
+        $oldPath = null;
+
+        $this->db->transaction(function () use ($productId, $imageId, &$oldPath): void {
+            Product::query()->lockForUpdate()->findOrFail($productId);
+
+            $target = ProductImage::query()
+                ->where('product_id', $productId)
+                ->lockForUpdate()
+                ->findOrFail($imageId);
+
+            $wasPrimary = $target->is_primary;
+            $oldPath = $target->path;
+            $target->delete();
+
+            if ($wasPrimary) {
+                $replacement = ProductImage::query()
+                    ->where('product_id', $productId)
+                    ->orderBy('sort_order')
+                    ->orderBy('id')
+                    ->first();
+
+                if ($replacement !== null) {
+                    $replacement->is_primary = true;
+                    $replacement->save();
+                }
+            }
+        });
+
+        if (is_string($oldPath) && $oldPath !== '') {
+            $this->deleteMediaIfUnreferenced($oldPath);
+        }
+    }
+
+    /**
+     * @return list<RelatedProductLinkData>
+     */
+    public function listRelatedProductsAdmin(int $productId): array
+    {
+        $relations = ProductRelation::query()
+            ->with(['relatedProduct.images'])
+            ->where('product_id', $productId)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        $result = [];
+        foreach ($relations as $relation) {
+            $target = $relation->relatedProduct;
+            if ($target === null) {
+                continue;
+            }
+
+            $primaryImage = $target->images->firstWhere('is_primary', true) ?? $target->images->first();
+
+            $result[] = new RelatedProductLinkData(
+                id: $relation->id,
+                productId: $relation->product_id,
+                relatedProductId: $relation->related_product_id,
+                relatedProductName: $target->name,
+                relatedProductSlug: $target->slug,
+                relatedProductStatus: $target->status,
+                isSoftDeleted: $target->trashed(),
+                primaryImagePath: $primaryImage?->path,
+                sortOrder: $relation->sort_order,
+            );
+        }
+
+        return $result;
+    }
+
+    /**
+     * @return list<ProductData>
+     */
+    public function listActiveRelatedProducts(int $productId, int $limit = 12): array
+    {
+        $products = Product::query()
+            ->join('product_relations', 'products.id', '=', 'product_relations.related_product_id')
+            ->where('product_relations.product_id', $productId)
+            ->where('products.status', ProductStatus::ACTIVE->value)
+            ->whereNull('products.deleted_at')
+            ->orderBy('product_relations.sort_order')
+            ->orderBy('product_relations.id')
+            ->select('products.*')
+            ->limit(max(1, $limit))
+            ->with($this->eagerRelations())
+            ->get();
+
+        return $this->mapProducts($products);
+    }
+
+    /**
+     * @param  list<int>  $excludeRelatedIds
+     * @return list<array{id: int, name: string, status: string}>
+     */
+    public function listRelatedCandidates(int $excludeProductId, array $excludeRelatedIds = []): array
+    {
+        $exclude = array_values(array_unique(array_merge([$excludeProductId], array_map('intval', $excludeRelatedIds))));
+
+        return Product::query()
+            ->whereNotIn('id', $exclude)
+            ->where('status', ProductStatus::ACTIVE->value)
+            ->orderBy('name')
+            ->limit(300)
+            ->get(['id', 'name', 'status'])
+            ->map(static fn (Product $p): array => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'status' => $p->status->value,
+            ])
+            ->values()
+            ->all();
+    }
+
+    public function addRelatedProduct(int $productId, int $relatedProductId, ?int $sortOrder = null): void
+    {
+        if ($productId === $relatedProductId) {
+            throw new BusinessException('Không thể gắn sản phẩm làm sản phẩm liên quan của chính nó.', 'product.related_self_forbidden');
+        }
+
+        $this->db->transaction(function () use ($productId, $relatedProductId, $sortOrder): void {
+            Product::query()->lockForUpdate()->findOrFail($productId);
+
+            $targetExists = Product::query()->where('id', $relatedProductId)->exists();
+            if (! $targetExists) {
+                throw new BusinessException('Sản phẩm liên quan không tồn tại hoặc đã bị xóa.', 'product.related_not_found');
+            }
+
+            $duplicate = ProductRelation::query()
+                ->where('product_id', $productId)
+                ->where('related_product_id', $relatedProductId)
+                ->exists();
+
+            if ($duplicate) {
+                throw new BusinessException('Sản phẩm này đã nằm trong danh sách sản phẩm liên quan.', 'product.related_duplicate');
+            }
+
+            $nextSort = $sortOrder ?? (((int) ProductRelation::query()->where('product_id', $productId)->max('sort_order')) + 1);
+
+            ProductRelation::query()->create([
+                'product_id' => $productId,
+                'related_product_id' => $relatedProductId,
+                'sort_order' => max(0, $nextSort),
+                'created_at' => $this->time->now(),
+            ]);
+        });
+    }
+
+    public function removeRelatedProduct(int $productId, int $relatedProductId): void
+    {
+        ProductRelation::query()
+            ->where('product_id', $productId)
+            ->where('related_product_id', $relatedProductId)
+            ->delete();
+    }
+
+    /**
+     * @param  list<int>  $orderedRelatedProductIds
+     */
+    public function reorderRelatedProducts(int $productId, array $orderedRelatedProductIds): void
+    {
+        $this->db->transaction(function () use ($productId, $orderedRelatedProductIds): void {
+            Product::query()->lockForUpdate()->findOrFail($productId);
+
+            $existing = ProductRelation::query()
+                ->where('product_id', $productId)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('related_product_id');
+
+            if ($existing->isEmpty()) {
+                return;
+            }
+
+            $finalOrder = [];
+            foreach ($orderedRelatedProductIds as $relId) {
+                $relId = (int) $relId;
+                if ($existing->has($relId) && ! in_array($relId, $finalOrder, true)) {
+                    $finalOrder[] = $relId;
+                }
+            }
+            foreach ($existing->keys() as $relId) {
+                $relId = (int) $relId;
+                if (! in_array($relId, $finalOrder, true)) {
+                    $finalOrder[] = $relId;
+                }
+            }
+
+            foreach ($finalOrder as $position => $relId) {
+                ProductRelation::query()
+                    ->where('product_id', $productId)
+                    ->where('related_product_id', $relId)
+                    ->update(['sort_order' => $position + 1]);
+            }
+        });
+    }
+
+    /**
+     * @param  list<int>  $orderedRelatedProductIds
+     */
+    public function syncRelatedProducts(int $productId, array $orderedRelatedProductIds): void
+    {
+        $seen = [];
+        $cleanIds = [];
+        foreach ($orderedRelatedProductIds as $rawId) {
+            $relId = (int) $rawId;
+            if ($relId === $productId) {
+                throw new BusinessException('Không thể gắn sản phẩm làm sản phẩm liên quan của chính nó.', 'product.related_self_forbidden');
+            }
+            if (isset($seen[$relId])) {
+                throw new BusinessException('Danh sách sản phẩm liên quan không được chứa bản ghi trùng lặp.', 'product.related_duplicate');
+            }
+            $seen[$relId] = true;
+            $cleanIds[] = $relId;
+        }
+
+        $this->db->transaction(function () use ($productId, $cleanIds): void {
+            Product::query()->lockForUpdate()->findOrFail($productId);
+
+            if ($cleanIds !== []) {
+                $validCount = Product::query()->whereIn('id', $cleanIds)->count();
+                if ($validCount !== count($cleanIds)) {
+                    throw new BusinessException('Một hoặc nhiều sản phẩm liên quan không tồn tại.', 'product.related_not_found');
+                }
+            }
+
+            ProductRelation::query()->where('product_id', $productId)->delete();
+
+            $now = $this->time->now();
+            foreach ($cleanIds as $position => $relId) {
+                ProductRelation::query()->create([
+                    'product_id' => $productId,
+                    'related_product_id' => $relId,
+                    'sort_order' => $position + 1,
+                    'created_at' => $now,
+                ]);
+            }
+        });
+    }
+
+    private function toImageData(ProductImage $image): ProductImageData
+    {
         return new ProductImageData(
             id: $image->id,
             productId: $image->product_id,
@@ -423,9 +781,16 @@ final class ProductService implements ProductCatalog
         );
     }
 
-    public function removeImage(int $productId, int $imageId): void
+    private function deleteMediaIfUnreferenced(string $path): void
     {
-        ProductImage::query()->where('product_id', $productId)->findOrFail($imageId)->delete();
+        if (ProductImage::query()->where('path', $path)->exists()) {
+            return;
+        }
+
+        $disk = Storage::disk((string) config('filesystems.media_disk', 'public'));
+        if ($disk->exists($path)) {
+            $disk->delete($path);
+        }
     }
 
     /**

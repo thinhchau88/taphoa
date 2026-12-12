@@ -74,30 +74,57 @@
         </div>
 
         <aside class="panel">
+            @php
+                $grossSubtotalMoney = \App\Shared\Money\Money::fromDecimal($cart->itemsGrossSubtotal ?? $cart->subtotal);
+                $productDiscountMoney = \App\Shared\Money\Money::fromDecimal($cart->productDiscountTotal);
+                $subtotalMoney = \App\Shared\Money\Money::fromDecimal($cart->subtotal);
+                $shippingMoney = \App\Shared\Money\Money::fromDecimal($shippingFee);
+                $estimatedGrandTotal = $subtotalMoney->add($shippingMoney);
+            @endphp
             <h2 style="font-size: 18px; margin-bottom: 12px;">Đơn hàng ({{ $cart->totalQuantity }} sản phẩm)</h2>
             <div style="display: grid; gap: 8px; margin-bottom: 14px;">
                 @foreach ($cart->items as $item)
-                    <div style="display: flex; justify-content: space-between; font-size: 13px;">
-                        <span>{{ $item->productName }} ({{ $item->unitName }}) × {{ $item->quantity }}</span>
-                        <strong>{{ number_format((float) $item->lineTotal, 0, ',', '.') }} ₫</strong>
+                    <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px;">
+                        <span>
+                            {{ $item->productName }} ({{ $item->unitName }}) × {{ $item->quantity }}
+                            @if ($item->discountLabel !== null)
+                                <span class="badge badge--sale" style="height: 20px; padding: 0 6px; font-size: 11px;">{{ $item->discountLabel }}</span>
+                            @endif
+                        </span>
+                        <span style="text-align: right; white-space: nowrap;">
+                            <strong>{{ \App\Shared\Money\Money::fromDecimal($item->lineTotal)->format() }}</strong>
+                            @if ($item->originalUnitPrice !== null)
+                                <div class="cart-table__old-price">{{ \App\Shared\Money\Money::fromDecimal($item->originalUnitPrice)->multiply($item->quantity)->format() }}</div>
+                            @endif
+                        </span>
                     </div>
                 @endforeach
             </div>
 
-            <x-storefront.input name="promo_code" label="Mã khuyến mãi (nếu có)" :value="old('promo_code')" />
+            <x-storefront.input name="promo_code" label="Mã giảm giá (tối đa 1 mã/đơn, kết hợp giảm giá sản phẩm)" :value="old('promo_code')" />
 
             <div style="border-top: 1px solid var(--color-border); padding-top: 10px; display: grid; gap: 6px; margin-bottom: 16px;">
+                @if ($productDiscountMoney->amount() > 0)
+                    <div style="display: flex; justify-content: space-between;">
+                        <span>Tổng tiền hàng:</span>
+                        <strong>{{ $grossSubtotalMoney->format() }}</strong>
+                    </div>
+                    <div style="display: flex; justify-content: space-between; color: var(--color-danger);">
+                        <span>Giảm giá sản phẩm:</span>
+                        <strong>-{{ $productDiscountMoney->format() }}</strong>
+                    </div>
+                @endif
                 <div style="display: flex; justify-content: space-between;">
                     <span>Tạm tính:</span>
-                    <strong>{{ number_format((float) $cart->subtotal, 0, ',', '.') }} ₫</strong>
+                    <strong>{{ $subtotalMoney->format() }}</strong>
                 </div>
                 <div style="display: flex; justify-content: space-between;">
                     <span>Phí giao hàng dự kiến:</span>
-                    <strong>{{ number_format((float) $shippingFee, 0, ',', '.') }} ₫</strong>
+                    <strong>{{ $shippingMoney->format() }}</strong>
                 </div>
                 <div style="display: flex; justify-content: space-between; font-size: 18px; padding-top: 8px; border-top: 1px solid var(--color-border);">
                     <span>Tổng dự kiến:</span>
-                    <strong class="price">{{ number_format((float) $cart->subtotal + (float) $shippingFee, 0, ',', '.') }} ₫</strong>
+                    <strong class="price">{{ $estimatedGrandTotal->format() }}</strong>
                 </div>
             </div>
 

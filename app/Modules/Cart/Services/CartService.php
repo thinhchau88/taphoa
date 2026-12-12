@@ -14,6 +14,7 @@ use App\Modules\Inventory\Contracts\StockQuery;
 use App\Modules\Pricing\Contracts\PriceResolver;
 use App\Modules\Pricing\DTOs\PriceQuery;
 use App\Modules\Product\Contracts\ProductCatalog;
+use App\Modules\Promotion\Contracts\ProductDiscountResolver;
 use App\Shared\Exceptions\BusinessException;
 use App\Shared\Money\Money;
 use App\Shared\Support\BusinessTime;
@@ -29,6 +30,7 @@ final class CartService implements CartServiceContract
         private readonly CustomerDirectory $customers,
         private readonly PriceResolver $pricing,
         private readonly StockQuery $stockQuery,
+        private readonly ProductDiscountResolver $productDiscounts,
     ) {}
 
     public function getCart(?int $customerId, ?string $sessionId): CartData
@@ -267,6 +269,8 @@ final class CartService implements CartServiceContract
         $cart->load('items');
         $items = [];
         $unavailableNotices = [];
+        $grossSubtotal = Money::zero();
+        $productDiscountTotal = Money::zero();
         $subtotal = Money::zero();
         $totalQty = 0;
 
@@ -276,6 +280,9 @@ final class CartService implements CartServiceContract
             ->all();
         $sellableByUnit = $this->stockQuery->sellableAvailabilityMany($unitIds);
         $mediaDisk = Storage::disk((string) config('filesystems.media_disk', 'public'));
+
+        $resolvedRows = [];
+        $discountTargets = [];
 
         foreach ($cart->items as $row) {
             $unit = $this->products->findSellableUnit($row->product_variant_unit_id);
@@ -298,12 +305,46 @@ final class CartService implements CartServiceContract
                 continue;
             }
 
-            $availableQty = $sellableByUnit[$unit->variantUnitId] ?? 0;
-            $isAvailable = $availableQty >= $row->quantity && $availableQty > 0;
-            $lineTotal = $resolved->multiply($row->quantity);
+            $resolvedRows[] = [
+                'row' => $row,
+                'unit' => $unit,
+                'product' => $product,
+                'originalPrice' => $resolved,
+            ];
+            $discountTargets[] = [
+                'product_id' => $unit->productId,
+                'variant_unit_id' => $unit->variantUnitId,
+                'unit_price' => $resolved,
+            ];
+        }
+
+        $discountsByUnit = $this->productDiscounts->resolveMany($discountTargets, $this->time->now());
+
+        foreach ($resolvedRows as $entry) {
+            $row = $entry['row'];
+            $unit = $entry['unit'];
+            $product = $entry['product'];
+            /** @var Money $originalPrice */
+            $originalPrice = $entry['originalPrice'];
+
+            $discount = $discountsByUnit[$unit->variantUnitId] ?? null;
+            $grossLine = $originalPrice->multiply($row->quantity);
+            $lineDiscount = $discount !== null
+                ? $discount->discountPerUnit->multiply($row->quantity)
+                : Money::zero();
+            if ($lineDiscount->greaterThan($grossLine)) {
+                $lineDiscount = $grossLine;
+            }
+            $lineTotal = $grossLine->subtract($lineDiscount);
+            $effectiveUnitPrice = $discount !== null ? $discount->finalUnitPrice : $originalPrice;
+
+            $grossSubtotal = $grossSubtotal->add($grossLine);
+            $productDiscountTotal = $productDiscountTotal->add($lineDiscount);
             $subtotal = $subtotal->add($lineTotal);
             $totalQty += $row->quantity;
 
+            $availableQty = $sellableByUnit[$unit->variantUnitId] ?? 0;
+            $isAvailable = $availableQty >= $row->quantity && $availableQty > 0;
             $primaryImage = $product?->primaryImagePath();
 
             $items[] = new CartItemData(
@@ -319,9 +360,13 @@ final class CartService implements CartServiceContract
                 imageUrl: $primaryImage !== null ? $mediaDisk->url($primaryImage) : null,
                 quantity: $row->quantity,
                 availableQuantity: $availableQty,
-                unitPrice: $resolved->toDecimal(),
+                unitPrice: $effectiveUnitPrice->toDecimal(),
                 lineTotal: $lineTotal->toDecimal(),
                 isAvailable: $isAvailable,
+                originalUnitPrice: $discount !== null ? $originalPrice->toDecimal() : null,
+                productDiscountAmount: $lineDiscount->toDecimal(),
+                discountLabel: $discount?->label,
+                discountEndsAtIso: $discount?->endsAtIso,
             );
         }
 
@@ -332,6 +377,8 @@ final class CartService implements CartServiceContract
             subtotal: $subtotal->toDecimal(),
             items: $items,
             unavailableNotices: $unavailableNotices,
+            itemsGrossSubtotal: $grossSubtotal->toDecimal(),
+            productDiscountTotal: $productDiscountTotal->toDecimal(),
         );
     }
 

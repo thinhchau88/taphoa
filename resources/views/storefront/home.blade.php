@@ -97,7 +97,7 @@
             </div>
             <div class="product-grid product-grid--5">
                 @foreach ($featuredProducts as $card)
-                    <x-storefront.product-card :card="$card" :is-in-stock="$card->isInStock" :show-stock-badge="true" />
+                    <x-storefront.product-card :card="$card" :discount="$card->discount?->toCardArray()" :is-in-stock="$card->isInStock" :show-stock-badge="true" />
                 @endforeach
             </div>
         </section>
@@ -226,7 +226,7 @@
         @else
             <div class="product-grid product-grid--5">
                 @foreach ($latestProducts as $card)
-                    <x-storefront.product-card :card="$card" :is-in-stock="$card->isInStock" :show-stock-badge="true" />
+                    <x-storefront.product-card :card="$card" :discount="$card->discount?->toCardArray()" :is-in-stock="$card->isInStock" :show-stock-badge="true" />
                 @endforeach
             </div>
         @endif

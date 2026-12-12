@@ -284,6 +284,116 @@ $(function () {
         $(this).closest('form').trigger('submit');
     });
 
+    // ----- Product Detail Multi-Image Gallery Switcher (Phase E) -----
+    $(document).on('click', '[data-gallery-thumb]', function () {
+        const $thumb = $(this);
+        const $gallery = $thumb.closest('[data-product-gallery]');
+        const $main = $gallery.find('[data-gallery-main]');
+        const nextSrc = $thumb.attr('data-src');
+        const nextAlt = $thumb.attr('data-alt') || '';
+        if (!$main.length || !nextSrc) return;
+
+        $main.attr('src', nextSrc).attr('alt', nextAlt);
+        $gallery.find('[data-gallery-thumb]')
+            .removeClass('is-active')
+            .attr('aria-current', 'false');
+        $thumb.addClass('is-active').attr('aria-current', 'true');
+    });
+
+    // ----- Product Detail Tabs (File 5) -----
+    $(document).on('click', '[data-product-tab]', function () {
+        const $btn = $(this);
+        const key = $btn.attr('data-product-tab');
+        const $tabs = $btn.closest('[data-product-tabs]');
+        if (!key || !$tabs.length) return;
+
+        $tabs.find('[data-product-tab]')
+            .removeClass('is-active')
+            .attr('aria-selected', 'false');
+        $btn.addClass('is-active').attr('aria-selected', 'true');
+
+        $tabs.find('[data-product-tab-panel]').each(function () {
+            const $panel = $(this);
+            const match = $panel.attr('data-product-tab-panel') === key;
+            $panel.toggleClass('is-active', match).prop('hidden', !match);
+        });
+    });
+
+    // ----- Related Products Horizontal Slider (Phase H) -----
+    $('[data-related-slider]').each(function () {
+        const $slider = $(this);
+        const $track = $slider.find('[data-related-track]');
+        const trackEl = $track.get(0);
+        if (!trackEl) return;
+
+        const $prev = $slider.find('[data-related-prev]');
+        const $next = $slider.find('[data-related-next]');
+
+        function scrollStep(direction) {
+            const step = Math.max(260, Math.floor(trackEl.clientWidth * 0.8));
+            trackEl.scrollBy({ left: direction * step, behavior: 'smooth' });
+        }
+
+        function syncArrows() {
+            const maxScroll = Math.max(0, trackEl.scrollWidth - trackEl.clientWidth - 2);
+            $prev.prop('disabled', trackEl.scrollLeft <= 2);
+            $next.prop('disabled', trackEl.scrollLeft >= maxScroll);
+        }
+
+        $prev.on('click', function () {
+            scrollStep(-1);
+        });
+        $next.on('click', function () {
+            scrollStep(1);
+        });
+        $track.on('scroll', syncArrows);
+        $(window).on('resize', syncArrows);
+        syncArrows();
+    });
+
+    // ----- Visual-only Product Discount Countdowns (Phase D; only when ends_at is set) -----
+    $('[data-countdown-end]').each(function () {
+        const $el = $(this);
+        const endIso = $el.attr('data-countdown-end');
+        if (!endIso) {
+            $el.remove();
+            return;
+        }
+        const targetMs = Date.parse(endIso);
+        if (Number.isNaN(targetMs)) {
+            $el.remove();
+            return;
+        }
+
+        function pad(n) {
+            return n < 10 ? '0' + n : String(n);
+        }
+
+        let timerId = null;
+        function render() {
+            const diffSec = Math.floor((targetMs - Date.now()) / 1000);
+            if (diffSec <= 0) {
+                $el.empty().hide();
+                if (timerId !== null) {
+                    window.clearInterval(timerId);
+                    timerId = null;
+                }
+                return;
+            }
+            const days = Math.floor(diffSec / 86400);
+            const hours = Math.floor((diffSec % 86400) / 3600);
+            const mins = Math.floor((diffSec % 3600) / 60);
+            const secs = diffSec % 60;
+            const clock = `${pad(hours)}:${pad(mins)}:${pad(secs)}`;
+            $el.text(days > 0 ? `Còn ${days} ngày ${clock}` : `Còn ${clock}`);
+        }
+
+        render();
+        if (targetMs > Date.now()) {
+            timerId = window.setInterval(render, 1000);
+        }
+    });
+
     // ----- Homepage Hero Slider (10s autoslide, smooth transition, pause on interaction) -----
     $('[data-hero-slider]').each(function () {
         const $slider = $(this);

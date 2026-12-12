@@ -29,6 +29,7 @@ return [
                 ['label' => 'Nhóm khách hàng', 'icon' => 'ti ti-users-group', 'route' => 'admin.customer-groups.index', 'permission' => 'customer.view'],
                 ['label' => 'Bảng giá', 'icon' => 'ti ti-currency-dong', 'route' => 'admin.price-lists.index', 'permission' => 'pricing.view'],
                 ['label' => 'Khuyến mãi', 'icon' => 'ti ti-discount-2', 'route' => 'admin.promotions.index', 'permission' => 'promotion.view'],
+                ['label' => 'Giảm giá sản phẩm', 'icon' => 'ti ti-tag-starred', 'route' => 'admin.product-discounts.index', 'permission' => 'promotion.manage'],
             ],
         ],
         [

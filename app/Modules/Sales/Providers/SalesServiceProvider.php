@@ -8,6 +8,7 @@ use App\Modules\Customer\Contracts\CustomerDirectory;
 use App\Modules\Inventory\Contracts\StockQuery;
 use App\Modules\Pricing\Contracts\PriceResolver;
 use App\Modules\Product\Contracts\ProductCatalog;
+use App\Modules\Promotion\Contracts\ProductDiscountResolver;
 use App\Modules\Sales\Actions\PlaceOnlineOrderAction;
 use App\Modules\Sales\Actions\PlacePosOrderAction;
 use App\Modules\Sales\Contracts\SaleCheckout;
@@ -28,6 +29,7 @@ final class SalesServiceProvider extends ServiceProvider
                 pricing: $app->make(PriceResolver::class),
                 customers: $app->make(CustomerDirectory::class),
                 stockQuery: $app->make(StockQuery::class),
+                productDiscounts: $app->make(ProductDiscountResolver::class),
             );
         });
 

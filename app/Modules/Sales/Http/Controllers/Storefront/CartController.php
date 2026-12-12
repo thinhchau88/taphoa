@@ -125,6 +125,8 @@ final class CartController extends Controller
     {
         $freeShipping = $this->freeShippingProgress($cart->subtotal);
         $subtotalMoney = Money::fromDecimal($cart->subtotal);
+        $grossSubtotalMoney = Money::fromDecimal($cart->itemsGrossSubtotal ?? $cart->subtotal);
+        $productDiscountMoney = Money::fromDecimal($cart->productDiscountTotal);
         $hasUnavailableItems = false;
 
         $serializedItems = array_map(static function (CartItemData $item) use (&$hasUnavailableItems): array {
@@ -149,6 +151,11 @@ final class CartController extends Controller
                 'is_available' => $item->isAvailable,
                 'unit_price' => $item->unitPrice,
                 'unit_price_formatted' => Money::fromDecimal($item->unitPrice)->format(),
+                'original_unit_price' => $item->originalUnitPrice,
+                'original_unit_price_formatted' => $item->originalUnitPrice !== null ? Money::fromDecimal($item->originalUnitPrice)->format() : null,
+                'product_discount_amount' => $item->productDiscountAmount,
+                'discount_label' => $item->discountLabel,
+                'discount_ends_at_iso' => $item->discountEndsAtIso,
                 'line_total' => $item->lineTotal,
                 'line_total_formatted' => Money::fromDecimal($item->lineTotal)->format(),
                 'update_url' => route('cart.items.update', $item->variantUnitId),
@@ -169,6 +176,10 @@ final class CartController extends Controller
                 'cartId' => $cart->cartId,
                 'itemCount' => $cart->itemCount,
                 'totalQuantity' => $cart->totalQuantity,
+                'items_gross_subtotal' => $grossSubtotalMoney->toDecimal(),
+                'items_gross_subtotal_formatted' => $grossSubtotalMoney->format(),
+                'product_discount_total' => $productDiscountMoney->toDecimal(),
+                'product_discount_total_formatted' => $productDiscountMoney->format(),
                 'subtotal' => $cart->subtotal,
                 'subtotal_formatted' => $subtotalMoney->format(),
                 'has_unavailable_items' => $hasUnavailableItems,

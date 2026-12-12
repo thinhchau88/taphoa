@@ -22,5 +22,9 @@ final readonly class CartItemData
         public string $unitPrice,
         public string $lineTotal,
         public bool $isAvailable = true,
+        public ?string $originalUnitPrice = null,
+        public string $productDiscountAmount = '0.00',
+        public ?string $discountLabel = null,
+        public ?string $discountEndsAtIso = null,
     ) {}
 }

@@ -12,6 +12,7 @@ use App\Modules\Pricing\Contracts\PriceListDirectory;
 use App\Modules\Pricing\Contracts\PriceResolver;
 use App\Modules\Pricing\DTOs\PriceQuery;
 use App\Modules\Product\Contracts\ProductCatalog;
+use App\Modules\Promotion\Contracts\ProductDiscountResolver;
 use App\Modules\Sales\DTOs\PlaceSaleRequest;
 use App\Modules\Sales\DTOs\SaleQuoteData;
 use App\Modules\Sales\DTOs\SaleQuoteLineData;
@@ -27,6 +28,7 @@ final class SaleQuoteService
         private readonly PriceResolver $pricing,
         private readonly PriceListDirectory $priceLists,
         private readonly StockQuery $stockQuery,
+        private readonly ProductDiscountResolver $productDiscounts,
         private readonly BusinessTime $time,
     ) {}
 
@@ -54,10 +56,8 @@ final class SaleQuoteService
         }
 
         $now = $this->time->now();
-        $lineDrafts = [];
-        $itemsSubtotal = Money::zero();
-        $itemsDiscountTotal = Money::zero();
-        $netWeights = [];
+        $resolvedEntries = [];
+        $discountTargets = [];
 
         foreach ($request->lines as $index => $line) {
             if ($line->quantity <= 0) {
@@ -86,14 +86,7 @@ final class SaleQuoteService
             ));
 
             $unitPrice = $resolved->unitPrice ?? Money::zero();
-            $gross = $unitPrice->multiply($line->quantity);
-            $manualDiscount = Money::fromDecimal($line->manualDiscountAmount);
 
-            if ($manualDiscount->isNegative() || $manualDiscount->greaterThan($gross)) {
-                throw new BusinessException('Giảm giá dòng sản phẩm không hợp lệ.', 'sales.invalid_line_discount');
-            }
-
-            $lineAfterDiscount = $gross->subtract($manualDiscount);
             // Online checkout validates exact sellable availability up-front; POS retains aggregate pre-check
             // and relies on StockAllocationService::issueImmediate() under lock to enforce FEFO/batch eligibility
             // and raise inventory.insufficient_stock when only expired/blocked batches remain.
@@ -108,18 +101,66 @@ final class SaleQuoteService
                 );
             }
 
+            $resolvedEntries[$index] = [
+                'line' => $line,
+                'unit' => $unit,
+                'priceListId' => $resolved->priceListId,
+                'unitPrice' => $unitPrice,
+                'sellableQuantity' => $sellableQuantity,
+            ];
+            $discountTargets[] = [
+                'product_id' => $unit->productId,
+                'variant_unit_id' => $unit->variantUnitId,
+                'unit_price' => $unitPrice,
+            ];
+        }
+
+        $productDiscountsByUnit = $this->productDiscounts->resolveMany($discountTargets, $now);
+
+        $lineDrafts = [];
+        $itemsSubtotal = Money::zero();
+        $itemsDiscountTotal = Money::zero();
+        $netWeights = [];
+
+        foreach ($resolvedEntries as $index => $entry) {
+            $line = $entry['line'];
+            $unit = $entry['unit'];
+            /** @var Money $unitPrice */
+            $unitPrice = $entry['unitPrice'];
+
+            $gross = $unitPrice->multiply($line->quantity);
+            $resolvedProductDiscount = $productDiscountsByUnit[$unit->variantUnitId] ?? null;
+            $productLineDiscount = $resolvedProductDiscount !== null
+                ? $resolvedProductDiscount->discountPerUnit->multiply($line->quantity)
+                : Money::zero();
+            if ($productLineDiscount->greaterThan($gross)) {
+                $productLineDiscount = $gross;
+            }
+
+            $manualDiscount = Money::fromDecimal($line->manualDiscountAmount);
+            if ($manualDiscount->isNegative()) {
+                throw new BusinessException('Giảm giá dòng sản phẩm không hợp lệ.', 'sales.invalid_line_discount');
+            }
+
+            $totalLineDiscount = $productLineDiscount->add($manualDiscount);
+            if ($totalLineDiscount->greaterThan($gross)) {
+                throw new BusinessException('Giảm giá dòng sản phẩm không hợp lệ.', 'sales.invalid_line_discount');
+            }
+
+            $lineAfterDiscount = $gross->subtract($totalLineDiscount);
+
             $itemsSubtotal = $itemsSubtotal->add($gross);
-            $itemsDiscountTotal = $itemsDiscountTotal->add($manualDiscount);
+            $itemsDiscountTotal = $itemsDiscountTotal->add($totalLineDiscount);
             $netWeights[$index] = max(0, $lineAfterDiscount->amount());
 
             $lineDrafts[$index] = [
                 'unit' => $unit,
                 'quantity' => $line->quantity,
-                'priceListId' => $resolved->priceListId,
+                'priceListId' => $entry['priceListId'],
                 'unitPrice' => $unitPrice,
-                'discount' => $manualDiscount,
+                'discount' => $totalLineDiscount,
                 'lineAfterDiscount' => $lineAfterDiscount,
-                'availableQuantity' => $sellableQuantity,
+                'availableQuantity' => $entry['sellableQuantity'],
             ];
         }
 

@@ -29,6 +29,8 @@
                 }
             }
             $subtotalMoney = \App\Shared\Money\Money::fromDecimal($cart->subtotal);
+            $grossSubtotalMoney = \App\Shared\Money\Money::fromDecimal($cart->itemsGrossSubtotal ?? $cart->subtotal);
+            $productDiscountMoney = \App\Shared\Money\Money::fromDecimal($cart->productDiscountTotal);
             $estimatedShipping = ($freeShipping['enabled'] && $freeShipping['qualified'])
                 ? \App\Shared\Money\Money::zero()
                 : $flatShippingFee;
@@ -96,7 +98,15 @@
                                                 </div>
                                             </div>
                                         </td>
-                                        <td class="is-numeric">{{ \App\Shared\Money\Money::fromDecimal($item->unitPrice)->format() }}</td>
+                                        <td class="is-numeric">
+                                            <div>{{ \App\Shared\Money\Money::fromDecimal($item->unitPrice)->format() }}</div>
+                                            @if ($item->originalUnitPrice !== null)
+                                                <div class="cart-table__old-price">{{ \App\Shared\Money\Money::fromDecimal($item->originalUnitPrice)->format() }}</div>
+                                            @endif
+                                            @if ($item->discountLabel !== null)
+                                                <span class="badge badge--sale">{{ $item->discountLabel }}</span>
+                                            @endif
+                                        </td>
                                         <td>
                                             <form method="POST" action="{{ route('cart.items.update', $item->variantUnitId) }}" class="cart-qty-form" data-qty-form>
                                                 @csrf
@@ -154,6 +164,17 @@
                     <span>Tổng số lượng</span>
                     <strong>{{ $cart->totalQuantity }} sản phẩm</strong>
                 </div>
+
+                @if ($productDiscountMoney->amount() > 0)
+                    <div class="cart-totals__row">
+                        <span>Tổng tiền hàng</span>
+                        <strong>{{ $grossSubtotalMoney->format() }}</strong>
+                    </div>
+                    <div class="cart-totals__row cart-totals__row--discount">
+                        <span>Giảm giá sản phẩm</span>
+                        <strong>-{{ $productDiscountMoney->format() }}</strong>
+                    </div>
+                @endif
 
                 <div class="cart-totals__row">
                     <span>Tạm tính</span>

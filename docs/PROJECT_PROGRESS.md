@@ -2,15 +2,15 @@
 
 Grocery E-commerce & POS Management System
 
-_Last updated: 2026-12-12 (Improvement Batch 2)_
+_Last updated: 2026-12-12 (Improvement Batch 4)_
 
 ## Current phase
 
-**Project Improvement — Batch 2 (Phase C: Header Mini Cart & Cart Page Polish + Phase G: Unit-Isolated Stock Availability): delivered, awaiting PM/BA approval for Batch 3.**
+**Project Improvement — Batch 4 (Phase D: Product-Level Discounts & Single-Coupon Combination): delivered, awaiting PM/BA approval for Batch 5.**
 
-- Verified after final Batch 2 edit: **31 migrations** (0 schema changes); `npm run build` clean; Pint clean; Larastan level 6 clean (**471/471 files, 0 errors**); PHPUnit **272 passed, 7 skipped (`QA_SKIP_CONCURRENCY=1`), 0 failed (2,728 assertions)** — +4 new Batch 2 feature tests (+68 assertions), `ModuleBoundaryTest` 3/3 passed, `QueryCountTest` 7/7 passed, zero regressions.
-- Desktop (1920px) & Mobile (390px) screenshots saved under `docs/improvements/reports/batch-2-screenshots/` and consolidated PM review report exported to `docs/improvements/reports/batch-2-report.md`.
-- Batches 3–5 (Product Discounts & Single-Coupon Combination, Multi-image Product Management / Gallery, Wishlist & Related Products) are NOT started and await explicit approval.
+- Verified after final Batch 4 edit: **33 migrations** (+1 additive migration `2026_12_12_000920_create_product_discounts_table` + `uq_product_variants_id_product_id`, up/down/up verified); `npm run build` clean; Pint clean; Larastan level 6 clean (**481/481 files, 0 errors**); PHPUnit **276 passed, 7 skipped (`QA_SKIP_CONCURRENCY=1`), 0 failed (2,907 assertions)** — +2 comprehensive Batch 4 tests (+86 assertions), `FinancialReconciliationTest` 8/8 passed (all 30 SQL invariants), `QueryCountTest` 7/7 passed, `ModuleBoundaryTest` 3/3 passed, `AdminRouteGuardTest` 3/3 passed, zero regressions.
+- Desktop (1920px) & Mobile (390px) screenshots saved under `docs/improvements/reports/batch-4-screenshots/` and consolidated PM review report exported to `docs/improvements/reports/batch-4-report.md`.
+- Batch 5 (Phase F: Wishlist — DB + Guest Session Merge + Final Verification) is NOT started and awaits explicit approval.
 
 ### Improvement Batches Status
 
@@ -18,10 +18,10 @@ _Last updated: 2026-12-12 (Improvement Batch 2)_
 |---|---|---|---|---|
 | Audit | UI/UX & System Improvement Audit | Approved | 2026-12-12 | `docs/improvements/IMPROVEMENT_AUDIT.md`, `docs/improvements/ui-ux-design-audit.md` |
 | Batch 1 | Single Top Image-only Slider (10s), Banners & Idempotent Demo Seeder, Header/Nav Polish, Service Strip, Reusable `<x-storefront.product-card>` | Approved | 2026-12-12 | `home.blade.php`, `catalog/index.blade.php`, `product-card.blade.php`, `storefront.blade.php`, `admin/slider/_fields.blade.php`, `BannerDemoSeeder.php`, `storefront/app.css`, `storefront/app.js`, `Batch1HomepageSliderBannerTest.php`, `docs/ui-validation/batch1/` |
-| Batch 2 | Phase C (Header Mini Cart Drawer & Cart Page Polish) + Phase G (Unit-Isolated Stock Availability) | Done, pending approval | 2026-12-12 | `StockQuery.php`, `InventoryQueryService.php`, `StockAllocationService.php`, `CartService.php`, `CartController.php`, `StorefrontCatalogService.php`, `CatalogController.php`, `SaleQuoteService.php`, `mini-cart-body.blade.php`, `cart/index.blade.php`, `catalog/show.blade.php`, `storefront.blade.php`, `Batch2MiniCartAndStockAvailabilityTest.php`, `docs/improvements/reports/batch-2-report.md` |
-| Batch 3 | Product-level Discounts & Single-Coupon Combination | Pending | — | — |
-| Batch 4 | Multi-image Product Management & Storefront Gallery | Pending | — | — |
-| Batch 5 | Wishlist (DB + Guest Merge) & Directional Related Products Slider | Pending | — | — |
+| Batch 2 | Phase C (Header Mini Cart Drawer & Cart Page Polish) + Phase G (Unit-Isolated Stock Availability) | Approved | 2026-12-12 | `StockQuery.php`, `InventoryQueryService.php`, `StockAllocationService.php`, `CartService.php`, `CartController.php`, `StorefrontCatalogService.php`, `CatalogController.php`, `SaleQuoteService.php`, `mini-cart-body.blade.php`, `cart/index.blade.php`, `catalog/show.blade.php`, `storefront.blade.php`, `Batch2MiniCartAndStockAvailabilityTest.php`, `docs/improvements/reports/batch-2-report.md` |
+| Batch 3 | Phase E (Multi-Image Products & Product Detail Polish) + Phase H (Directional Related Products) | Approved | 2026-12-12 | `2026_12_12_000910_create_product_relations_table.php`, `ProductRelation.php`, `RelatedProductLinkData.php`, `ProductCatalog.php`, `ProductService.php`, `ProductController.php`, `Product/Routes/admin.php`, `admin/product/form.blade.php`, `StorefrontCatalogService.php`, `catalog/show.blade.php`, `Batch3ProductImagesAndRelatedProductsTest.php`, `docs/improvements/reports/batch-3-report.md` |
+| Batch 4 | Phase D (Product-Level Discounts & Single-Coupon Combination) | Done, pending approval | 2026-12-12 | `2026_12_12_000920_create_product_discounts_table.php`, `ProductDiscount.php`, `ProductDiscountService.php`, `ProductDiscountController.php`, `SaveProductDiscountRequest.php`, `admin/product-discount/`, `PromotionService.php`, `CartService.php`, `SaleQuoteService.php`, `StorefrontCatalogService.php`, `CartController.php`, `CheckoutController.php`, `Batch4ProductDiscountsAndCouponTest.php`, `docs/improvements/reports/batch-4-report.md` |
+| Batch 5 | Phase F (Wishlist — DB + Guest Session Merge + Final Verification) | Pending | — | — |
 
 **Phase 12 — Final QA, security, performance & deployment: delivered, awaiting final review.**
 

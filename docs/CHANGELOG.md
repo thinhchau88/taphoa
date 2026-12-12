@@ -2,6 +2,29 @@
 
 Significant changes per phase. Newest first.
 
+## Project Improvement — Batch 4: Product-Level Discounts & Single-Coupon Combination (2026-12-12)
+
+### Added
+- **Product Discount Engine (`Promotion` module):** added `ProductDiscount` model, `ProductDiscountData`/`ResolvedProductDiscount` DTOs, `ProductDiscountResolver`/`ProductDiscountAdmin` contracts, and `ProductDiscountService` supporting `PERCENT` and `FIXED` discounts at product-wide or unit-specific scope, resolved strictly against `PriceResolver` selling prices with unit-specific > product-wide precedence, no stacking, deterministic overlap tie-breaker + `Log::warning`, inactive/soft-deleted filtering, and runtime dynamic capping at `resolvedUnitPrice` (`0 ₫`, never negative).
+- **Admin CRUD (`/admin/product-discounts`):** guarded by `permission:promotion.manage`, with form validation, overlap rejection, unit/product mismatch rejection, Admin-time fixed-exceeds-retail guard, AuditLogger records on create/update/toggle/delete, and sidebar menu entry under Bán hàng.
+- **Financial & Single-Coupon Integration (`Cart`, `Sales`, `Checkout`):** `SaleQuoteService` preserves exact financial semantics (`line_total = gross_amount - discount_amount`, `net_amount = line_total - order_discount_allocated`, `grand_total = SUM(net_amount) + shipping_fee`) with zero double deduction and immutable order snapshots; `PromotionService` & `CheckoutController` evaluate at most ONE valid coupon on post-product-discount eligible `line_total` and explicitly reject multi-coupon submissions.
+- **Consistent Storefront Discount Display & Countdowns:** wired original strikethrough price, discounted price, discount badges (`-X%` / `-X.000 ₫`), visual-only JS countdowns (strictly when `ends_at` is set; stops & hides on expiry), and separated Gross / Product Discounts / Coupon / Shipping / Grand Total summaries across Homepage, Catalog, Search, Related Products, Product Detail, Mini Cart, Cart, and Checkout.
+- **Tests & Report:** `tests/Feature/Storefront/Batch4ProductDiscountsAndCouponTest.php` (2 comprehensive tests, 86 assertions) and consolidated PM review report in `docs/improvements/reports/batch-4-report.md`.
+
+### Database
+- Migration `2026_12_12_000920_create_product_discounts_table` (total migrations: **33**; adds `uq_product_variants_id_product_id` and `product_discounts` with composite FKs `(product_variant_id, product_id)` and `(product_variant_unit_id, product_variant_id)` `ON DELETE RESTRICT`, check constraints, and lookup indexes). Zero changes to `orders` / `order_items`.
+
+## Project Improvement — Batch 3: Multi-Image Products, Product Detail Polish & Directional Related Products (2026-12-12)
+
+### Added
+- **Multi-Image Product Management (Phase E):** extended `ProductCatalog` / `ProductService` with `setPrimaryImage()`, `reorderImages()`, `replaceImage()`, and transactional primary-uniqueness & auto-promotion on delete; added reference-safe file cleanup (`deleteMediaIfUnreferenced()`) before removing files from `media_disk`; added guarded Admin routes (`images.store`, `images.primary`, `images.reorder`, `images.replace`, `images.destroy`) and multi-image gallery manager with live `FileReader` preview in `resources/views/admin/product/form.blade.php`.
+- **Storefront Product Detail Polish (`images/` File 5):** clickable multi-image thumbnail switcher (hidden for single-image products), tinted specifications/attributes panel (`#F2F6F6`), 4 service commitment tiles, and description/specs tabs in `resources/views/storefront/catalog/show.blade.php`.
+- **Directional Related Products (Phase H):** added `ProductRelation` model, `RelatedProductLinkData` DTO, directional CRUD (`listRelatedProductsAdmin`, `listActiveRelatedProducts`, `addRelatedProduct`, `removeRelatedProduct`, `reorderRelatedProducts`, `syncRelatedProducts`) enforcing no self-references and no duplicates at both service and DB levels, Admin management panel on product edit, and storefront horizontal slider/carousel reusing `<x-storefront.product-card>` (excluding inactive/soft-deleted products while preserving DB history, and hiding the entire section when 0 active related products exist).
+- **Tests & Report:** `tests/Feature/Storefront/Batch3ProductImagesAndRelatedProductsTest.php` (2 comprehensive tests, 93 assertions) and consolidated PM review report in `docs/improvements/reports/batch-3-report.md` with screenshots in `docs/improvements/reports/batch-3-screenshots/`.
+
+### Database
+- Migration `2026_12_12_000910_create_product_relations_table` (total migrations: **32**; unique `(product_id, related_product_id)`, `CHECK (product_id <> related_product_id)`, cascading FKs to `products.id`). `product_images` reused with zero schema changes.
+
 ## Project Improvement — Batch 2: Header Mini Cart, Cart Page Polish & Unit-Isolated Stock Availability (2026-12-12)
 
 ### Added
