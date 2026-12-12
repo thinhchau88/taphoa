@@ -2,17 +2,26 @@
 
 Grocery E-commerce & POS Management System
 
-_Last updated: 2026-12-12 (Improvement Batch 5 — Final)_
+_Last updated: 2026-12-12 (Stock Conversion — Batch SC-1)_
 
 ## Current phase
 
-**Project Improvement — Batch 5 (FINAL BATCH: Phase F Wishlist + Full Regression, Concurrency & Visual Verification): delivered, awaiting final PM/BA review.**
+**Stock Conversion Feature — Batch SC-1 (Multi-Unit Packaging Management on Products): delivered, awaiting PM/BA approval for Batch SC-2.**
 
-- Verified after final Batch 5 edit: **34 migrations** (+1 additive migration `2026_12_12_000930_create_wishlists_table`, up/down/up verified); `npm run build` clean; Pint clean; Larastan level 6 clean (**486/486 files, 0 errors**); full PHPUnit suite with `ConcurrencyTest` enabled (`COMPOSER_PROCESS_TIMEOUT=900 composer check`): **285 passed, 0 skipped, 0 failed (3,160 assertions)** — including `ConcurrencyTest` **7/7 passed** (after fixing an InnoDB deadlock in `StockAllocationService` where `FOR UPDATE` joined `products`), `FinancialReconciliationTest` 8/8 (all 30 SQL invariants), `QueryCountTest` 7/7, `ModuleBoundaryTest` 3/3, `AdminRouteGuardTest` 3/3, and `Batch5WishlistTest` 2/2.
-- Final Desktop (1920px) & Mobile (390px) screenshots across Homepage, Catalog, Product Detail, Cart, and Wishlist saved under `docs/improvements/reports/batch-5-screenshots/` and final consolidated PM review report exported to `docs/improvements/reports/batch-5-report.md`.
-- All 5 approved Project Improvement batches (Phases A–H) are complete; `data-dictionary.md` and `database-erd.md` updated for `product_relations`, `product_discounts`, and `wishlists`.
+- Verified after final Batch SC-1 edit: **34 migrations** (0 schema changes in SC-1); Pint clean; Larastan level 6 clean (**488/488 files, 0 errors**); PHPUnit (`QA_SKIP_CONCURRENCY=1 composer check`): **280 passed, 7 skipped (`ConcurrencyTest`), 0 failed (3,017 assertions)** — including `BatchSC1VariantUnitManagementTest` (2/2, 51 assertions), `AdminRouteGuardTest` (3/3), `ModuleBoundaryTest` (3/3), `QueryCountTest` (7/7), `FinancialReconciliationTest` (8/8), zero regressions.
+- Implementation plan locked at `docs/improvements/STOCK_CONVERSION_PLAN.md` and Batch SC-1 PM review report exported to `docs/improvements/reports/batch-sc1-report.md`.
+- Batch SC-2 (Stock Conversion Core, Reversal & Admin `/admin/stock-conversions`) is NOT started and awaits explicit approval.
 
-### Improvement Batches Status
+### Stock Conversion Batches Status
+
+| Batch | Scope | Status | Date | Deliverables |
+|---|---|---|---|---|
+| Plan | Multi-Unit Packaging & Stock Conversion Plan (`SC-1 → SC-3`) | Approved | 2026-12-12 | `docs/improvements/STOCK_CONVERSION_PLAN.md` |
+| Batch SC-1 | Multi-Unit Packaging Management on Products (`Product` module + Admin UI) | Done, pending approval | 2026-12-12 | `ProductCatalog.php`, `VariantUnitData.php`, `ProductService.php`, `StoreVariantUnitRequest.php`, `UpdateVariantUnitRequest.php`, `ProductController.php`, `Product/Routes/admin.php`, `admin/product/form.blade.php`, `BatchSC1VariantUnitManagementTest.php`, `docs/improvements/reports/batch-sc1-report.md` |
+| Batch SC-2 | Stock Conversion Core, Reversal & Admin `/admin/stock-conversions` (+1 migration) | Pending | — | — |
+| Batch SC-3 | Shortage Alternatives Advisory + POS Quick-Convert Modal + Docs | Pending | — | — |
+
+### Improvement Batches Status (Completed)
 
 | Batch | Scope | Status | Date | Deliverables |
 |---|---|---|---|---|
@@ -21,7 +30,7 @@ _Last updated: 2026-12-12 (Improvement Batch 5 — Final)_
 | Batch 2 | Phase C (Header Mini Cart Drawer & Cart Page Polish) + Phase G (Unit-Isolated Stock Availability) | Approved | 2026-12-12 | `StockQuery.php`, `InventoryQueryService.php`, `StockAllocationService.php`, `CartService.php`, `CartController.php`, `StorefrontCatalogService.php`, `CatalogController.php`, `SaleQuoteService.php`, `mini-cart-body.blade.php`, `cart/index.blade.php`, `catalog/show.blade.php`, `storefront.blade.php`, `Batch2MiniCartAndStockAvailabilityTest.php`, `docs/improvements/reports/batch-2-report.md` |
 | Batch 3 | Phase E (Multi-Image Products & Product Detail Polish) + Phase H (Directional Related Products) | Approved | 2026-12-12 | `2026_12_12_000910_create_product_relations_table.php`, `ProductRelation.php`, `RelatedProductLinkData.php`, `ProductCatalog.php`, `ProductService.php`, `ProductController.php`, `Product/Routes/admin.php`, `admin/product/form.blade.php`, `StorefrontCatalogService.php`, `catalog/show.blade.php`, `Batch3ProductImagesAndRelatedProductsTest.php`, `docs/improvements/reports/batch-3-report.md` |
 | Batch 4 | Phase D (Product-Level Discounts & Single-Coupon Combination) | Approved | 2026-12-12 | `2026_12_12_000920_create_product_discounts_table.php`, `ProductDiscount.php`, `ProductDiscountService.php`, `ProductDiscountController.php`, `SaveProductDiscountRequest.php`, `admin/product-discount/`, `PromotionService.php`, `CartService.php`, `SaleQuoteService.php`, `StorefrontCatalogService.php`, `CartController.php`, `CheckoutController.php`, `Batch4ProductDiscountsAndCouponTest.php`, `docs/improvements/reports/batch-4-report.md` |
-| Batch 5 | Phase F (Wishlist — DB + Guest Session Merge + Final Regression, Concurrency & Visual Verification) | Done, pending final review | 2026-12-12 | `2026_12_12_000930_create_wishlists_table.php`, `Wishlist.php`, `WishlistContract.php`, `WishlistService.php`, `WishlistEntryData.php`, `WishlistController.php`, `storefront/wishlist/index.blade.php`, `StockAllocationService.php` (deadlock fix), `Batch5WishlistTest.php`, `data-dictionary.md`, `database-erd.md`, `docs/improvements/reports/batch-5-report.md` |
+| Batch 5 | Phase F (Wishlist — DB + Guest Session Merge + Final Regression, Concurrency & Visual Verification) | Approved | 2026-12-12 | `2026_12_12_000930_create_wishlists_table.php`, `Wishlist.php`, `WishlistContract.php`, `WishlistService.php`, `WishlistEntryData.php`, `WishlistController.php`, `storefront/wishlist/index.blade.php`, `StockAllocationService.php` (deadlock fix), `Batch5WishlistTest.php`, `data-dictionary.md`, `database-erd.md`, `docs/improvements/reports/batch-5-report.md` |
 
 **Phase 12 — Final QA, security, performance & deployment: delivered, awaiting final review.**
 

@@ -2,6 +2,17 @@
 
 Significant changes per phase. Newest first.
 
+## Stock Conversion — Batch SC-1: Multi-Unit Packaging Management on Products (2026-12-12)
+
+### Added
+- **Multi-Unit Packaging Backend (`Product` module):** extended `ProductCatalog` / `ProductService` with `updateVariantUnit()`, `listUnitsByVariant()`, `variantUnitHasHistory()`, `listLockedUnitIdsForProduct()`, and `addVariantUnitBarcode()`, plus audit logging (`variant_unit.created`, `variant_unit.updated`, `variant_unit.barcode_added`) and `VariantChanged` events.
+- **Business Rule Enforcement (`inventory-lifecycle.md §2`):** locked `conversion_factor` on basis units (`variant_unit.basis_factor_fixed`) and on any unit that has inventory/order/receipt/purchase/conversion history (`variant_unit.factor_locked`), enforced cross-product ownership validation, allowed safe deactivation (`is_active = false`) while preserving history, and prevented disabling the last active unit of a variant (`variant_unit.last_active_unit`).
+- **Admin UI & Routes:** added guarded `permission:products.update` routes (`products.variants.units.store`, `products.units.update`, `products.units.barcodes.store`), `StoreVariantUnitRequest`/`UpdateVariantUnitRequest`, and the **"Đơn vị tính & Đóng gói bán hàng"** panel inside `resources/views/admin/product/form.blade.php` for configuring multiple selling units (e.g., `Chai` x1, `Lốc 6` x6, `Thùng 24` x24), SKUs, barcodes, and sales/purchase channels per variant.
+- **Tests & Report:** added `tests/Feature/Product/BatchSC1VariantUnitManagementTest.php` (2 tests, 51 assertions), locked implementation plan in `docs/improvements/STOCK_CONVERSION_PLAN.md`, and exported Batch SC-1 PM report to `docs/improvements/reports/batch-sc1-report.md`.
+
+### Database
+- No migrations (maintained at **34** migrations; 0 schema changes in Batch SC-1).
+
 ## Project Improvement — Batch 5 (Final): Wishlist / Favorite Products & Final Regression/Concurrency Verification (2026-12-12)
 
 ### Added

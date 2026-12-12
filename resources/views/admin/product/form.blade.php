@@ -387,6 +387,187 @@
                 </div>
             </div>
         </x-admin.card>
+
+        {{-- Batch SC-1: Packaging / Multi-Unit Management per Variant --}}
+        <x-admin.card title="Đơn vị tính & Đóng gói bán hàng" class="mt-3">
+            <p class="text-secondary small mb-3">
+                Mỗi biến thể có 1 <strong>đơn vị cơ sở</strong> (hệ số <code>1</code>). Bạn có thể thêm các đơn vị đóng gói khác (ví dụ: <strong>Lốc 6</strong> hệ số <code>6</code>, <strong>Thùng 24</strong> hệ số <code>24</code>) để đặt giá, nhập kho và thực hiện chuyển đổi đơn vị tồn kho (tách/gộp thùng ↔ chai) độc lập. Hệ số quy đổi sẽ tự động khóa khi đơn vị đã phát sinh lịch sử kho hoặc bán hàng.
+            </p>
+
+            @foreach ($product->variants as $variant)
+                @php
+                    $basisUnit = collect($variant->units)->first(fn ($unitItem) => $unitItem->isBasis);
+                    $basisLabel = $basisUnit?->unitName ?? 'đơn vị cơ sở';
+                    $usedUnitIds = array_map(static fn ($unitItem): int => $unitItem->unitId, $variant->units);
+                    $availableUnits = array_values(array_filter($units, static fn ($u): bool => ! in_array($u->id, $usedUnitIds, true)));
+                @endphp
+
+                <div class="border rounded p-3 mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div>
+                            <strong>{{ $variant->name ?? 'Biến thể mặc định' }}</strong>
+                            <code class="ms-2">{{ $variant->sku }}</code>
+                            @if ($variant->isDefault)
+                                <span class="badge bg-teal-lt ms-1">Mặc định</span>
+                            @endif
+                        </div>
+                        <span class="small text-secondary">Đơn vị cơ sở: <strong>{{ $basisLabel }} (x1)</strong></span>
+                    </div>
+
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm table-vcenter mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Đơn vị</th>
+                                    <th style="width: 150px;">Hệ số (theo {{ $basisLabel }})</th>
+                                    <th style="width: 170px;">SKU riêng</th>
+                                    <th>Mã vạch</th>
+                                    <th>Kênh áp dụng &amp; Trạng thái</th>
+                                    <th class="text-end" style="width: 90px;">Lưu</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($variant->units as $u)
+                                    @php
+                                        $isFactorLocked = $u->isBasis || in_array($u->id, $lockedUnitIds, true);
+                                        $updateFormId = 'update-unit-form-'.$u->id;
+                                    @endphp
+                                    <tr>
+                                        <td>
+                                            <div class="fw-semibold">{{ $u->unitName }} <span class="text-secondary small">({{ $u->unitSymbol }})</span></div>
+                                            @if ($u->isBasis)
+                                                <span class="badge bg-teal-lt">Đơn vị cơ sở</span>
+                                            @elseif ($isFactorLocked)
+                                                <span class="badge bg-yellow-lt" title="Đơn vị đã phát sinh giao dịch kho/bán hàng nên không thể đổi hệ số">Đã khóa hệ số</span>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            <form id="{{ $updateFormId }}" method="post" action="{{ route('admin.products.units.update', [$product->id, $u->id]) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                            </form>
+                                            <input
+                                                type="number"
+                                                name="conversion_factor"
+                                                value="{{ $u->conversionFactor }}"
+                                                min="1"
+                                                max="100000"
+                                                form="{{ $updateFormId }}"
+                                                class="form-control form-control-sm"
+                                                @disabled($isFactorLocked)
+                                            >
+                                        </td>
+                                        <td>
+                                            <input
+                                                type="text"
+                                                name="sku"
+                                                value="{{ $u->sku }}"
+                                                maxlength="64"
+                                                placeholder="Mặc định theo biến thể"
+                                                form="{{ $updateFormId }}"
+                                                class="form-control form-control-sm"
+                                            >
+                                        </td>
+                                        <td>
+                                            @if ($u->barcodes !== [])
+                                                <div class="small mb-1">
+                                                    @foreach ($u->barcodes as $bc)
+                                                        <code class="me-1">{{ $bc }}</code>
+                                                    @endforeach
+                                                </div>
+                                            @else
+                                                <div class="small text-secondary mb-1">Chưa có mã vạch</div>
+                                            @endif
+                                            <form method="post" action="{{ route('admin.products.units.barcodes.store', [$product->id, $u->id]) }}" class="d-flex gap-1">
+                                                @csrf
+                                                <input type="text" name="barcode" class="form-control form-control-sm" placeholder="Thêm barcode..." maxlength="64" required style="max-width: 150px;">
+                                                <button type="submit" class="btn btn-sm btn-outline-secondary">+</button>
+                                            </form>
+                                        </td>
+                                        <td>
+                                            <div class="d-flex flex-wrap gap-3 small">
+                                                <label class="form-check form-check-inline m-0">
+                                                    <input type="hidden" name="is_sellable_online" value="0" form="{{ $updateFormId }}">
+                                                    <input class="form-check-input" type="checkbox" name="is_sellable_online" value="1" form="{{ $updateFormId }}" @checked($u->isSellableOnline)>
+                                                    <span class="form-check-label">Online</span>
+                                                </label>
+                                                <label class="form-check form-check-inline m-0">
+                                                    <input type="hidden" name="is_sellable_pos" value="0" form="{{ $updateFormId }}">
+                                                    <input class="form-check-input" type="checkbox" name="is_sellable_pos" value="1" form="{{ $updateFormId }}" @checked($u->isSellablePos)>
+                                                    <span class="form-check-label">POS</span>
+                                                </label>
+                                                <label class="form-check form-check-inline m-0">
+                                                    <input type="hidden" name="is_purchasable" value="0" form="{{ $updateFormId }}">
+                                                    <input class="form-check-input" type="checkbox" name="is_purchasable" value="1" form="{{ $updateFormId }}" @checked($u->isPurchasable)>
+                                                    <span class="form-check-label">Nhập mua</span>
+                                                </label>
+                                                <label class="form-check form-check-inline m-0">
+                                                    <input type="hidden" name="is_active" value="0" form="{{ $updateFormId }}">
+                                                    <input class="form-check-input" type="checkbox" name="is_active" value="1" form="{{ $updateFormId }}" @checked($u->isActive)>
+                                                    <span class="form-check-label">Hoạt động</span>
+                                                </label>
+                                            </div>
+                                        </td>
+                                        <td class="text-end">
+                                            <button type="submit" form="{{ $updateFormId }}" class="btn btn-sm btn-outline-primary">Lưu</button>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if ($availableUnits !== [])
+                        <form method="post" action="{{ route('admin.products.variants.units.store', [$product->id, $variant->id]) }}" class="row g-2 align-items-end bg-light-lt p-2 rounded">
+                            @csrf
+                            <div class="col-md-3">
+                                <label class="form-label small mb-1" for="add-unit-{{ $variant->id }}">Thêm đơn vị đóng gói</label>
+                                <select name="unit_id" id="add-unit-{{ $variant->id }}" class="form-select form-select-sm" required>
+                                    <option value="">— Chọn đơn vị —</option>
+                                    @foreach ($availableUnits as $unitOption)
+                                        <option value="{{ $unitOption->id }}">{{ $unitOption->name }} ({{ $unitOption->symbol }})</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small mb-1" for="add-factor-{{ $variant->id }}">Hệ số (1 ĐV = ? {{ $basisLabel }})</label>
+                                <input type="number" name="conversion_factor" id="add-factor-{{ $variant->id }}" class="form-control form-control-sm" min="1" max="100000" value="24" required>
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small mb-1" for="add-sku-{{ $variant->id }}">SKU riêng (tuỳ chọn)</label>
+                                <input type="text" name="sku" id="add-sku-{{ $variant->id }}" class="form-control form-control-sm" maxlength="64" placeholder="VD: SKU-THUNG">
+                            </div>
+                            <div class="col-md-2">
+                                <label class="form-label small mb-1" for="add-barcode-{{ $variant->id }}">Barcode (tuỳ chọn)</label>
+                                <input type="text" name="barcode" id="add-barcode-{{ $variant->id }}" class="form-control form-control-sm" maxlength="64" placeholder="Mã vạch đơn vị">
+                            </div>
+                            <div class="col-md-3 d-flex flex-column gap-1">
+                                <div class="d-flex gap-2 small">
+                                    <label class="form-check m-0">
+                                        <input type="hidden" name="is_sellable_online" value="0">
+                                        <input class="form-check-input" type="checkbox" name="is_sellable_online" value="1" checked>
+                                        <span class="form-check-label">Online</span>
+                                    </label>
+                                    <label class="form-check m-0">
+                                        <input type="hidden" name="is_sellable_pos" value="0">
+                                        <input class="form-check-input" type="checkbox" name="is_sellable_pos" value="1" checked>
+                                        <span class="form-check-label">POS</span>
+                                    </label>
+                                    <label class="form-check m-0">
+                                        <input type="hidden" name="is_purchasable" value="0">
+                                        <input class="form-check-input" type="checkbox" name="is_purchasable" value="1" checked>
+                                        <span class="form-check-label">Nhập</span>
+                                    </label>
+                                </div>
+                                <button type="submit" class="btn btn-sm btn-primary w-100">Thêm đơn vị</button>
+                            </div>
+                        </form>
+                    @else
+                        <div class="small text-secondary">Biến thể này đã khai báo tất cả đơn vị tính hiện có trong danh mục.</div>
+                    @endif
+                </div>
+            @endforeach
+        </x-admin.card>
     @endif
 
     @push('scripts')

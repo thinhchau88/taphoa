@@ -36,6 +36,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -1016,11 +1017,19 @@ final class ProductService implements ProductCatalog
     /**
      * @param  array<string, mixed>  $attributes
      */
-    public function addVariantUnit(int $variantId, array $attributes): VariantUnitData
+    public function addVariantUnit(int $variantId, array $attributes, ?int $actorAdminId = null, ?string $actorName = null): VariantUnitData
     {
-        $unit = $this->db->transaction(function () use ($variantId, $attributes): ProductVariantUnit {
+        $unit = $this->db->transaction(function () use ($variantId, $attributes, $actorAdminId, $actorName): ProductVariantUnit {
             $variant = ProductVariant::query()->findOrFail($variantId);
+
+            if (isset($attributes['product_id']) && $variant->product_id !== (int) $attributes['product_id']) {
+                throw new BusinessException('Biến thể không thuộc sản phẩm này.', 'variant_unit.product_mismatch', status: 404);
+            }
+
             $unitId = (int) $attributes['unit_id'];
+            if (! Unit::query()->whereKey($unitId)->exists()) {
+                throw new BusinessException('Đơn vị tính không tồn tại.', 'variant_unit.unit_not_found');
+            }
 
             if (ProductVariantUnit::query()->where('product_variant_id', $variant->id)->where('unit_id', $unitId)->exists()) {
                 throw new BusinessException('Đơn vị tính này đã tồn tại trên biến thể.', 'variant_unit.duplicate');
@@ -1031,7 +1040,12 @@ final class ProductService implements ProductCatalog
                 throw new BusinessException('SKU đơn vị đã tồn tại.', 'variant_unit.duplicate_sku');
             }
 
-            $factor = max(1, (int) ($attributes['conversion_factor'] ?? 1));
+            $factor = (int) ($attributes['conversion_factor'] ?? 1);
+            if ($factor < 1) {
+                throw new BusinessException('Hệ số quy đổi phải là số nguyên lớn hơn hoặc bằng 1.', 'variant_unit.invalid_factor');
+            }
+
+            $sortOrder = isset($attributes['sort_order']) ? max(0, (int) $attributes['sort_order']) : (int) ProductVariantUnit::query()->where('product_variant_id', $variant->id)->count();
 
             $variantUnit = ProductVariantUnit::query()->create([
                 'product_variant_id' => $variant->id,
@@ -1043,18 +1057,188 @@ final class ProductService implements ProductCatalog
                 'is_sellable_pos' => (bool) ($attributes['is_sellable_pos'] ?? true),
                 'is_purchasable' => (bool) ($attributes['is_purchasable'] ?? true),
                 'is_active' => true,
+                'sort_order' => $sortOrder,
             ]);
 
             if (isset($attributes['barcode']) && trim((string) $attributes['barcode']) !== '') {
                 $this->insertBarcode($variantUnit->id, trim((string) $attributes['barcode']), true);
             }
 
+            $this->audit->record(
+                module: 'Product',
+                action: 'variant_unit.created',
+                auditableType: 'PRODUCT_VARIANT_UNIT',
+                auditableId: $variantUnit->id,
+                new: [
+                    'product_id' => $variant->product_id,
+                    'product_variant_id' => $variant->id,
+                    'unit_id' => $unitId,
+                    'conversion_factor' => $factor,
+                    'sku' => $sku,
+                ],
+                actor: $this->actor($actorAdminId, $actorName),
+            );
+
             return $variantUnit;
         });
+
+        Event::dispatch(new VariantChanged($unit->variant->product_id, $unit->product_variant_id, 'updated'));
 
         $unit->load(['unit', 'barcodes']);
 
         return $this->toVariantUnitData($unit);
+    }
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    public function updateVariantUnit(int $productId, int $variantUnitId, array $attributes, ?int $actorAdminId = null, ?string $actorName = null): VariantUnitData
+    {
+        $unit = $this->db->transaction(function () use ($productId, $variantUnitId, $attributes, $actorAdminId, $actorName): ProductVariantUnit {
+            /** @var ProductVariantUnit|null $variantUnit */
+            $variantUnit = ProductVariantUnit::query()->with('variant')->lockForUpdate()->find($variantUnitId);
+            if ($variantUnit === null || $variantUnit->variant->product_id !== $productId) {
+                throw new BusinessException('Không tìm thấy đơn vị đóng gói của sản phẩm này.', 'variant_unit.not_found', status: 404);
+            }
+
+            $old = [
+                'conversion_factor' => $variantUnit->conversion_factor,
+                'sku' => $variantUnit->sku,
+                'is_sellable_online' => $variantUnit->is_sellable_online,
+                'is_sellable_pos' => $variantUnit->is_sellable_pos,
+                'is_purchasable' => $variantUnit->is_purchasable,
+                'is_active' => $variantUnit->is_active,
+                'sort_order' => $variantUnit->sort_order,
+            ];
+
+            if (array_key_exists('conversion_factor', $attributes) && $attributes['conversion_factor'] !== null && $attributes['conversion_factor'] !== '') {
+                $newFactor = (int) $attributes['conversion_factor'];
+                if ($newFactor < 1) {
+                    throw new BusinessException('Hệ số quy đổi phải là số nguyên lớn hơn hoặc bằng 1.', 'variant_unit.invalid_factor');
+                }
+
+                if ($newFactor !== $variantUnit->conversion_factor) {
+                    if ($variantUnit->is_basis) {
+                        throw new BusinessException('Đơn vị cơ sở luôn có hệ số quy đổi bằng 1.', 'variant_unit.basis_factor_fixed');
+                    }
+
+                    if ($this->variantUnitHasHistory($variantUnit->id)) {
+                        throw new BusinessException(
+                            'Không thể thay đổi hệ số quy đổi vì đơn vị này đã phát sinh lịch sử kho hoặc bán hàng.',
+                            'variant_unit.factor_locked',
+                        );
+                    }
+
+                    $variantUnit->conversion_factor = $newFactor;
+                }
+            }
+
+            if (array_key_exists('sku', $attributes)) {
+                $sku = $attributes['sku'] !== null && trim((string) $attributes['sku']) !== '' ? trim((string) $attributes['sku']) : null;
+                if ($sku !== null && ProductVariantUnit::query()->where('sku', $sku)->whereKeyNot($variantUnit->id)->exists()) {
+                    throw new BusinessException('SKU đơn vị đã tồn tại.', 'variant_unit.duplicate_sku');
+                }
+                $variantUnit->sku = $sku;
+            }
+
+            if (array_key_exists('is_sellable_online', $attributes)) {
+                $variantUnit->is_sellable_online = (bool) $attributes['is_sellable_online'];
+            }
+
+            if (array_key_exists('is_sellable_pos', $attributes)) {
+                $variantUnit->is_sellable_pos = (bool) $attributes['is_sellable_pos'];
+            }
+
+            if (array_key_exists('is_purchasable', $attributes)) {
+                $variantUnit->is_purchasable = (bool) $attributes['is_purchasable'];
+            }
+
+            if (array_key_exists('sort_order', $attributes) && $attributes['sort_order'] !== null && $attributes['sort_order'] !== '') {
+                $variantUnit->sort_order = max(0, (int) $attributes['sort_order']);
+            }
+
+            if (array_key_exists('is_active', $attributes)) {
+                $nextActive = (bool) $attributes['is_active'];
+                if (! $nextActive && $variantUnit->is_active) {
+                    $otherActiveCount = ProductVariantUnit::query()
+                        ->where('product_variant_id', $variantUnit->product_variant_id)
+                        ->whereKeyNot($variantUnit->id)
+                        ->where('is_active', true)
+                        ->count();
+
+                    if ($otherActiveCount === 0) {
+                        throw new BusinessException('Biến thể phải có ít nhất một đơn vị đang hoạt động.', 'variant_unit.last_active_unit');
+                    }
+                }
+                $variantUnit->is_active = $nextActive;
+            }
+
+            $variantUnit->save();
+
+            $this->audit->record(
+                module: 'Product',
+                action: 'variant_unit.updated',
+                auditableType: 'PRODUCT_VARIANT_UNIT',
+                auditableId: $variantUnit->id,
+                old: $old,
+                new: [
+                    'conversion_factor' => $variantUnit->conversion_factor,
+                    'sku' => $variantUnit->sku,
+                    'is_sellable_online' => $variantUnit->is_sellable_online,
+                    'is_sellable_pos' => $variantUnit->is_sellable_pos,
+                    'is_purchasable' => $variantUnit->is_purchasable,
+                    'is_active' => $variantUnit->is_active,
+                    'sort_order' => $variantUnit->sort_order,
+                ],
+                actor: $this->actor($actorAdminId, $actorName),
+            );
+
+            return $variantUnit;
+        });
+
+        Event::dispatch(new VariantChanged($productId, $unit->product_variant_id, 'updated'));
+
+        $unit->load(['unit', 'barcodes']);
+
+        return $this->toVariantUnitData($unit);
+    }
+
+    /**
+     * @return list<VariantUnitData>
+     */
+    public function listUnitsByVariant(int $variantId): array
+    {
+        return ProductVariantUnit::query()
+            ->with(['unit', 'barcodes'])
+            ->where('product_variant_id', $variantId)
+            ->orderByDesc('is_basis')
+            ->orderBy('sort_order')
+            ->orderBy('conversion_factor')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (ProductVariantUnit $u): VariantUnitData => $this->toVariantUnitData($u))
+            ->values()
+            ->all();
+    }
+
+    public function variantUnitHasHistory(int $variantUnitId): bool
+    {
+        return $this->lockedUnitIdsFrom([$variantUnitId]) !== [];
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function listLockedUnitIdsForProduct(int $productId): array
+    {
+        $unitIds = ProductVariantUnit::query()
+            ->whereHas('variant', fn (Builder $q) => $q->where('product_id', $productId))
+            ->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+
+        return $this->lockedUnitIdsFrom($unitIds);
     }
 
     public function addBarcode(int $variantUnitId, string $barcode, bool $isPrimary = false): void
@@ -1063,6 +1247,89 @@ final class ProductService implements ProductCatalog
             ProductVariantUnit::query()->findOrFail($variantUnitId);
             $this->insertBarcode($variantUnitId, trim($barcode), $isPrimary);
         });
+    }
+
+    public function addVariantUnitBarcode(int $productId, int $variantUnitId, string $barcode, bool $isPrimary = false, ?int $actorAdminId = null, ?string $actorName = null): void
+    {
+        $trimmed = trim($barcode);
+        if ($trimmed === '') {
+            throw new BusinessException('Vui lòng nhập mã vạch.', 'barcode.empty');
+        }
+
+        $this->db->transaction(function () use ($productId, $variantUnitId, $trimmed, $isPrimary, $actorAdminId, $actorName): void {
+            /** @var ProductVariantUnit|null $variantUnit */
+            $variantUnit = ProductVariantUnit::query()->with('variant')->find($variantUnitId);
+            if ($variantUnit === null || $variantUnit->variant->product_id !== $productId) {
+                throw new BusinessException('Không tìm thấy đơn vị đóng gói của sản phẩm này.', 'variant_unit.not_found', status: 404);
+            }
+
+            $this->insertBarcode($variantUnit->id, $trimmed, $isPrimary);
+
+            $this->audit->record(
+                module: 'Product',
+                action: 'variant_unit.barcode_added',
+                auditableType: 'PRODUCT_VARIANT_UNIT',
+                auditableId: $variantUnit->id,
+                new: ['barcode' => $trimmed, 'is_primary' => $isPrimary],
+                actor: $this->actor($actorAdminId, $actorName),
+            );
+        });
+    }
+
+    /**
+     * @param  list<int>  $unitIds
+     * @return list<int>
+     */
+    private function lockedUnitIdsFrom(array $unitIds): array
+    {
+        if ($unitIds === []) {
+            return [];
+        }
+
+        /** @var array<int, true> $locked */
+        $locked = [];
+
+        $tables = [
+            'inventory_transactions' => 'product_variant_unit_id',
+            'inventory_batch_balances' => 'product_variant_unit_id',
+            'goods_receipt_items' => 'product_variant_unit_id',
+            'stock_adjustment_items' => 'product_variant_unit_id',
+            'purchase_order_items' => 'product_variant_unit_id',
+            'order_items' => 'product_variant_unit_id',
+        ];
+
+        foreach ($tables as $table => $column) {
+            if (! Schema::hasTable($table)) {
+                continue;
+            }
+
+            $rows = $this->db->table($table)
+                ->whereIn($column, $unitIds)
+                ->distinct()
+                ->pluck($column);
+
+            foreach ($rows as $id) {
+                $locked[(int) $id] = true;
+            }
+        }
+
+        if (Schema::hasTable('stock_conversion_items')) {
+            foreach (['source_variant_unit_id', 'target_variant_unit_id'] as $col) {
+                $rows = $this->db->table('stock_conversion_items')
+                    ->whereIn($col, $unitIds)
+                    ->distinct()
+                    ->pluck($col);
+
+                foreach ($rows as $id) {
+                    $locked[(int) $id] = true;
+                }
+            }
+        }
+
+        $result = array_keys($locked);
+        sort($result);
+
+        return $result;
     }
 
     /**
@@ -1363,6 +1630,7 @@ final class ProductService implements ProductCatalog
             isPurchasable: $unit->is_purchasable,
             isActive: $unit->is_active,
             barcodes: $unit->barcodes->pluck('barcode')->map(fn ($b): string => (string) $b)->values()->all(),
+            sortOrder: $unit->sort_order,
         );
     }
 

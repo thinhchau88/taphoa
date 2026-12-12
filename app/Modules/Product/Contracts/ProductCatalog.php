@@ -155,7 +155,28 @@ interface ProductCatalog
     /**
      * @param  array<string, mixed>  $attributes
      */
-    public function addVariantUnit(int $variantId, array $attributes): VariantUnitData;
+    public function addVariantUnit(int $variantId, array $attributes, ?int $actorAdminId = null, ?string $actorName = null): VariantUnitData;
+
+    /**
+     * @param  array<string, mixed>  $attributes
+     */
+    public function updateVariantUnit(int $productId, int $variantUnitId, array $attributes, ?int $actorAdminId = null, ?string $actorName = null): VariantUnitData;
+
+    /**
+     * @return list<VariantUnitData>
+     */
+    public function listUnitsByVariant(int $variantId): array;
+
+    public function variantUnitHasHistory(int $variantUnitId): bool;
+
+    /**
+     * Batched lookup of variant unit IDs belonging to a product that already have stock/order/receipt history.
+     *
+     * @return list<int>
+     */
+    public function listLockedUnitIdsForProduct(int $productId): array;
 
     public function addBarcode(int $variantUnitId, string $barcode, bool $isPrimary = false): void;
+
+    public function addVariantUnitBarcode(int $productId, int $variantUnitId, string $barcode, bool $isPrimary = false, ?int $actorAdminId = null, ?string $actorName = null): void;
 }

@@ -27,5 +27,6 @@ final readonly class VariantUnitData
         public bool $isPurchasable,
         public bool $isActive,
         public array $barcodes = [],
+        public int $sortOrder = 0,
     ) {}
 }

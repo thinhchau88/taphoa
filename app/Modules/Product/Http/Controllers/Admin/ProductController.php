@@ -11,7 +11,9 @@ use App\Modules\Product\Contracts\AttributeCatalog;
 use App\Modules\Product\Contracts\ProductCatalog;
 use App\Modules\Product\Http\Requests\StoreProductRequest;
 use App\Modules\Product\Http\Requests\StoreVariantRequest;
+use App\Modules\Product\Http\Requests\StoreVariantUnitRequest;
 use App\Modules\Product\Http\Requests\UpdateProductRequest;
+use App\Modules\Product\Http\Requests\UpdateVariantUnitRequest;
 use App\Shared\Contracts\AuthorizableAdmin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,6 +57,7 @@ final class ProductController extends Controller
             'attributes' => $this->attributes->listAll(),
             'relatedProducts' => [],
             'relatedCandidates' => [],
+            'lockedUnitIds' => [],
         ]);
     }
 
@@ -92,6 +95,7 @@ final class ProductController extends Controller
             'attributes' => $this->attributes->listAll(),
             'relatedProducts' => $relatedProducts,
             'relatedCandidates' => $this->products->listRelatedCandidates($productId, $linkedIds),
+            'lockedUnitIds' => $this->products->listLockedUnitIdsForProduct($productId),
         ]);
     }
 
@@ -167,6 +171,73 @@ final class ProductController extends Controller
         $this->products->deleteVariant($productId, $variantId, $actor->adminId(), $actor->adminName());
 
         return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã xóa biến thể.');
+    }
+
+    public function storeVariantUnit(StoreVariantUnitRequest $request, int $productId, int $variantId): RedirectResponse
+    {
+        /** @var AuthorizableAdmin $actor */
+        $actor = Auth::guard('admin')->user();
+        $data = $request->validated();
+
+        $this->products->addVariantUnit($variantId, [
+            ...$data,
+            'product_id' => $productId,
+            'is_sellable_online' => $request->boolean('is_sellable_online', true),
+            'is_sellable_pos' => $request->boolean('is_sellable_pos', true),
+            'is_purchasable' => $request->boolean('is_purchasable', true),
+        ], $actor->adminId(), $actor->adminName());
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã thêm đơn vị đóng gói cho biến thể.');
+    }
+
+    public function updateVariantUnit(UpdateVariantUnitRequest $request, int $productId, int $variantUnitId): RedirectResponse
+    {
+        /** @var AuthorizableAdmin $actor */
+        $actor = Auth::guard('admin')->user();
+        $data = $request->validated();
+
+        $payload = [
+            'sku' => $data['sku'] ?? null,
+            'is_sellable_online' => $request->boolean('is_sellable_online'),
+            'is_sellable_pos' => $request->boolean('is_sellable_pos'),
+            'is_purchasable' => $request->boolean('is_purchasable'),
+            'is_active' => $request->boolean('is_active'),
+        ];
+
+        if (array_key_exists('conversion_factor', $data) && $data['conversion_factor'] !== null) {
+            $payload['conversion_factor'] = (int) $data['conversion_factor'];
+        }
+
+        if (array_key_exists('sort_order', $data) && $data['sort_order'] !== null) {
+            $payload['sort_order'] = (int) $data['sort_order'];
+        }
+
+        $this->products->updateVariantUnit($productId, $variantUnitId, $payload, $actor->adminId(), $actor->adminName());
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã cập nhật đơn vị đóng gói.');
+    }
+
+    public function storeVariantUnitBarcode(Request $request, int $productId, int $variantUnitId): RedirectResponse
+    {
+        /** @var AuthorizableAdmin $actor */
+        $actor = Auth::guard('admin')->user();
+        $data = $request->validate([
+            'barcode' => ['required', 'string', 'max:64'],
+            'is_primary' => ['nullable', 'boolean'],
+        ], [
+            'barcode.required' => 'Vui lòng nhập mã vạch.',
+        ]);
+
+        $this->products->addVariantUnitBarcode(
+            productId: $productId,
+            variantUnitId: $variantUnitId,
+            barcode: (string) $data['barcode'],
+            isPrimary: $request->boolean('is_primary'),
+            actorAdminId: $actor->adminId(),
+            actorName: $actor->adminName(),
+        );
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã thêm mã vạch cho đơn vị đóng gói.');
     }
 
     public function uploadImages(Request $request, int $productId): RedirectResponse

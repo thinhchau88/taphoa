@@ -43,6 +43,19 @@ Route::middleware(['auth:admin', 'active.account'])->group(function (): void {
         ->middleware('permission:products.update')
         ->name('products.variants.destroy');
 
+    // Packaging / selling units per variant
+    Route::post('products/{productId}/variants/{variantId}/units', [ProductController::class, 'storeVariantUnit'])
+        ->middleware('permission:products.update')
+        ->name('products.variants.units.store');
+
+    Route::patch('products/{productId}/units/{variantUnitId}', [ProductController::class, 'updateVariantUnit'])
+        ->middleware('permission:products.update')
+        ->name('products.units.update');
+
+    Route::post('products/{productId}/units/{variantUnitId}/barcodes', [ProductController::class, 'storeVariantUnitBarcode'])
+        ->middleware('permission:products.update')
+        ->name('products.units.barcodes.store');
+
     Route::post('products/{productId}/images', [ProductController::class, 'uploadImages'])
         ->middleware('permission:products.update')
         ->name('products.images.store');
