@@ -875,3 +875,47 @@ erDiagram
 
 Referenced from other diagrams: `admins`, `customer_groups`, `customers`, `orders`, `product_variant_units`, `product_variants`, `products`.
 
+## 8. Project Improvement Additive Tables (Batches 3–5)
+
+```mermaid
+erDiagram
+    product_relations {
+        bigint id PK
+        bigint product_id FK
+        bigint related_product_id FK
+        int sort_order
+        datetime created_at
+    }
+    product_discounts {
+        bigint id PK
+        bigint product_id FK
+        bigint product_variant_id FK
+        bigint product_variant_unit_id FK
+        varchar discount_type
+        decimal discount_value
+        datetime starts_at
+        datetime ends_at
+        tinyint is_active
+        bigint created_by_admin_id FK
+        bigint updated_by_admin_id FK
+    }
+    wishlists {
+        bigint id PK
+        bigint customer_id FK
+        bigint product_id FK
+        datetime created_at
+    }
+    products ||--o{ product_relations : "product_id"
+    products ||--o{ product_relations : "related_product_id"
+    products ||--o{ product_discounts : "product_id"
+    product_variants |o--o{ product_discounts : "product_variant_id, product_id"
+    product_variant_units |o--o{ product_discounts : "product_variant_unit_id, product_variant_id"
+    admins |o--o{ product_discounts : "created_by_admin_id"
+    admins |o--o{ product_discounts : "updated_by_admin_id"
+    customers ||--o{ wishlists : "customer_id"
+    products ||--o{ wishlists : "product_id"
+```
+
+Referenced from other diagrams: `admins`, `customers`, `product_variant_units`, `product_variants`, `products`.
+
+

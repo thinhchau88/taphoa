@@ -6,6 +6,7 @@ namespace App\Modules\Sales\Contracts;
 
 use App\Modules\Sales\DTOs\StorefrontProductCardData;
 use App\Modules\Sales\DTOs\StorefrontProductDetailData;
+use App\Modules\Sales\DTOs\WishlistEntryData;
 
 interface StorefrontCatalogQuery
 {
@@ -37,4 +38,12 @@ interface StorefrontCatalogQuery
      * @return list<StorefrontProductCardData>
      */
     public function relatedProducts(int $productId, int $categoryId, ?int $customerId = null, int $limit = 4): array;
+
+    /**
+     * Hydrate wishlist entries preserving order while safely surfacing inactive/soft-deleted products.
+     *
+     * @param  list<int>  $productIds
+     * @return list<WishlistEntryData>
+     */
+    public function wishlistEntries(array $productIds, ?int $customerId = null): array;
 }

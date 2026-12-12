@@ -2088,3 +2088,80 @@ Rebuildable projection of sales per selling unit and day.
 | `gross_profit` | DECIMAL(15,2) | NO | `0.00` | net_revenue - cogs. |
 | `rebuilt_at` | DATETIME | NO |  |  |
 
+---
+
+## 8. Project Improvement Additive Tables (Batches 3–5)
+
+Added across Project Improvement Batches 3–5 (migrations `2026_12_12_000910` through `2026_12_12_000930`). All existing tables and order/payment/inventory snapshots remain unchanged; `product_variants` also received an additive unique index `uq_product_variants_id_product_id (id, product_id)` to support composite FK integrity on `product_discounts`.
+
+### product_relations
+
+Directional related-product recommendations configured by Admin (`A → B` does not imply `B → A`).
+
+- **Owner module:** Product
+- **Deletion:** Hard delete allowed (`ON DELETE CASCADE` on both product FKs)
+- **Primary key:** `id`
+- **Unique constraints:** `uq_product_relations_pair (product_id, related_product_id)`
+- **Check constraints:** `chk_product_relations_no_self (product_id <> related_product_id)`
+- **Indexes:** `idx_product_relations_product_sort (product_id, sort_order, id)`, `idx_product_relations_related_id (related_product_id)`
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | BIGINT UNSIGNED | NO | auto | Primary key, auto-increment. |
+| `product_id` | BIGINT UNSIGNED | NO |  | Source product displaying recommendations. FK → `products.id` (`ON DELETE CASCADE`). |
+| `related_product_id` | BIGINT UNSIGNED | NO |  | Recommended target product. FK → `products.id` (`ON DELETE CASCADE`). |
+| `sort_order` | INT | NO | `0` | Display order configured by Admin (ascending). |
+| `created_at` | DATETIME | NO |  | Row creation time. |
+
+### product_discounts
+
+Product-wide or selling-unit-specific percentage/fixed discounts resolved against the customer's active selling price from `PriceResolver`.
+
+- **Owner module:** Promotion
+- **Deletion:** Hard delete allowed (`ON DELETE RESTRICT` on product/variant/unit FKs; `ON DELETE SET NULL` on admin FKs)
+- **Primary key:** `id`
+- **Composite FKs:**
+  - `fk_product_discounts_variant_product (product_variant_id, product_id)` → `product_variants(id, product_id)` (`ON DELETE RESTRICT`)
+  - `fk_product_discounts_unit_variant (product_variant_unit_id, product_variant_id)` → `product_variant_units(id, product_variant_id)` (`ON DELETE RESTRICT`)
+- **Check constraints:**
+  - `chk_product_discounts_type`: `discount_type IN ('PERCENT', 'FIXED')`
+  - `chk_product_discounts_value_pos`: `discount_value > 0`
+  - `chk_product_discounts_percent_max`: `discount_type <> 'PERCENT' OR discount_value <= 100`
+  - `chk_product_discounts_dates`: `starts_at IS NULL OR ends_at IS NULL OR ends_at > starts_at`
+  - `chk_product_discounts_unit_pair`: `(product_variant_id IS NULL AND product_variant_unit_id IS NULL) OR (product_variant_id IS NOT NULL AND product_variant_unit_id IS NOT NULL)`
+- **Indexes:** `idx_product_discounts_lookup (product_id, is_active, starts_at, ends_at)`, `idx_product_discounts_unit_lookup (product_variant_unit_id, is_active, starts_at, ends_at)`
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | BIGINT UNSIGNED | NO | auto | Primary key, auto-increment. |
+| `product_id` | BIGINT UNSIGNED | NO |  | Target product. FK → `products.id` (`ON DELETE RESTRICT`). |
+| `product_variant_id` | BIGINT UNSIGNED | YES |  | NULL for product-wide discount; required when `product_variant_unit_id` is set. Part of composite FK to `product_variants`. |
+| `product_variant_unit_id` | BIGINT UNSIGNED | YES |  | NULL for product-wide discount; specific selling unit when unit-scoped (overrides product-wide). Part of composite FK to `product_variant_units`. |
+| `discount_type` | VARCHAR(16) | NO |  | `PERCENT` or `FIXED`. |
+| `discount_value` | DECIMAL(15,2) | NO |  | Positive discount percentage (`<= 100`) or fixed VND reduction per unit. |
+| `starts_at` | DATETIME | YES |  | Optional start timestamp (UTC). |
+| `ends_at` | DATETIME | YES |  | Optional expiration timestamp (UTC); drives storefront countdown only when set. |
+| `is_active` | TINYINT(1) | NO | `1` | 1 = eligible when within active time window. |
+| `created_by_admin_id` | BIGINT UNSIGNED | YES |  | Admin who created the discount. FK → `admins.id` (`ON DELETE SET NULL`). |
+| `updated_by_admin_id` | BIGINT UNSIGNED | YES |  | Admin who last modified the discount. FK → `admins.id` (`ON DELETE SET NULL`). |
+| `created_at` | DATETIME | NO |  | Row creation time. |
+| `updated_at` | DATETIME | NO |  | Last modification time. |
+
+### wishlists
+
+Saved favorite products for authenticated customers (guest favorites use session storage and merge into this table on login/registration).
+
+- **Owner module:** Customer
+- **Deletion:** Hard delete allowed (`ON DELETE CASCADE` on `customer_id` and `product_id`)
+- **Primary key:** `id`
+- **Unique constraints:** `uq_wishlists_customer_product (customer_id, product_id)`
+- **Indexes:** `idx_wishlists_customer_created (customer_id, created_at, id)`
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `id` | BIGINT UNSIGNED | NO | auto | Primary key, auto-increment. |
+| `customer_id` | BIGINT UNSIGNED | NO |  | Owning customer. FK → `customers.id` (`ON DELETE CASCADE`). |
+| `product_id` | BIGINT UNSIGNED | NO |  | Saved favorite product. FK → `products.id` (`ON DELETE CASCADE`). |
+| `created_at` | DATETIME | NO |  | Timestamp when the product was added to favorites. |
+
+

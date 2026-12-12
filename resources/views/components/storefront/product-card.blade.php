@@ -32,11 +32,12 @@
             <span class="badge badge--sale product-card__discount">{{ $discount['label'] }}</span>
         @endif
 
-        @if ($showWishlist)
+        @if ($showWishlist && Route::has('wishlist.toggle'))
             <button
                 type="button"
                 class="product-card__wishlist {{ $isWishlisted ? 'is-active' : '' }}"
                 data-wishlist-toggle="{{ $product->id }}"
+                data-wishlist-url="{{ route('wishlist.toggle', $product->id) }}"
                 aria-label="{{ $isWishlisted ? 'Bỏ yêu thích' : 'Thêm vào yêu thích' }}"
                 aria-pressed="{{ $isWishlisted ? 'true' : 'false' }}"
             >

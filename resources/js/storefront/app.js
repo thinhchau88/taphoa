@@ -351,6 +351,64 @@ $(function () {
         syncArrows();
     });
 
+    // ----- Wishlist Heart Toggle (Phase F, CSRF-protected AJAX) -----
+    $(document).on('click', '[data-wishlist-toggle]', function (event) {
+        event.preventDefault();
+        const $btn = $(this);
+        const productId = $btn.attr('data-wishlist-toggle');
+        const url = $btn.attr('data-wishlist-url');
+        if (!productId || !url || $btn.prop('disabled')) return;
+
+        $btn.prop('disabled', true);
+        $.ajax({
+            url,
+            method: 'POST',
+            dataType: 'json',
+            headers: { Accept: 'application/json' },
+        })
+            .done(function (res) {
+                if (!res || !res.ok) return;
+                const active = Boolean(res.wishlisted);
+                if (typeof res.count === 'number') {
+                    $('[data-wishlist-count]').text(String(res.count));
+                }
+
+                // Sync every toggle button for the same product on the current page.
+                $(`[data-wishlist-toggle="${productId}"]`).each(function () {
+                    const $el = $(this);
+                    $el.toggleClass('is-active', active).attr('aria-pressed', String(active));
+                    const $icon = $el.find('i.ti');
+                    $icon.toggleClass('ti-heart-filled', active).toggleClass('ti-heart', !active);
+                    const $label = $el.find('[data-wishlist-label]');
+                    if ($label.length) {
+                        $label.text(active ? 'Đã lưu yêu thích' : 'Thêm vào yêu thích');
+                    } else {
+                        $el.attr('aria-label', active ? 'Bỏ yêu thích' : 'Thêm vào yêu thích');
+                    }
+                });
+
+                if (!active) {
+                    const $wishlistCell = $(`[data-wishlist-item="${productId}"]`);
+                    if ($wishlistCell.length) {
+                        $wishlistCell.remove();
+                        if (!$('[data-wishlist-item]').length) {
+                            window.location.reload();
+                        }
+                    }
+                }
+
+                if (res.message) {
+                    showToast(res.message, 'success');
+                }
+            })
+            .fail(function (xhr) {
+                showToast(extractErrorMessage(xhr, 'Không thể cập nhật danh sách yêu thích.'), 'error');
+            })
+            .always(function () {
+                $btn.prop('disabled', false);
+            });
+    });
+
     // ----- Visual-only Product Discount Countdowns (Phase D; only when ends_at is set) -----
     $('[data-countdown-end]').each(function () {
         const $el = $(this);

@@ -11,6 +11,7 @@
             <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 8px;">
                 <li><a href="{{ route('account.index') }}" style="font-weight: 600;">Thông tin &amp; Địa chỉ</a></li>
                 <li><a href="{{ route('account.orders.index') }}">Đơn hàng của tôi</a></li>
+                <li><a href="{{ route('wishlist.index') }}">Sản phẩm yêu thích</a></li>
                 <li><a href="{{ route('account.password') }}">Đổi mật khẩu</a></li>
                 <li>
                     <form method="post" action="{{ route('logout') }}">

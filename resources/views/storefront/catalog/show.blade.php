@@ -174,6 +174,22 @@
                 @endforelse
             </div>
 
+            @if (Route::has('wishlist.toggle'))
+                @php($detailWishlisted = in_array($product->id, $wishlistedProductIds ?? [], true))
+                <div class="product-detail__actions">
+                    <button
+                        type="button"
+                        class="product-detail__wishlist-btn {{ $detailWishlisted ? 'is-active' : '' }}"
+                        data-wishlist-toggle="{{ $product->id }}"
+                        data-wishlist-url="{{ route('wishlist.toggle', $product->id) }}"
+                        aria-pressed="{{ $detailWishlisted ? 'true' : 'false' }}"
+                    >
+                        <i class="ti {{ $detailWishlisted ? 'ti-heart-filled' : 'ti-heart' }}" aria-hidden="true"></i>
+                        <span data-wishlist-label>{{ $detailWishlisted ? 'Đã lưu yêu thích' : 'Thêm vào yêu thích' }}</span>
+                    </button>
+                </div>
+            @endif
+
             {{-- Tinted Attributes & Specifications Panel (File 5) --}}
             <div class="product-specs-panel">
                 <div class="product-specs-panel__title">Thông tin sản phẩm</div>
@@ -318,7 +334,7 @@
             <div class="related-slider__track" data-related-track>
                 @foreach ($relatedProducts as $rel)
                     <div class="related-slider__item">
-                        <x-storefront.product-card :card="$rel" :discount="$rel->discount?->toCardArray()" :is-in-stock="$rel->isInStock" :show-stock-badge="true" />
+                        <x-storefront.product-card :card="$rel" :discount="$rel->discount?->toCardArray()" :is-in-stock="$rel->isInStock" :show-stock-badge="true" :show-wishlist="true" :is-wishlisted="in_array($rel->product->id, $wishlistedProductIds ?? [], true)" />
                     </div>
                 @endforeach
             </div>

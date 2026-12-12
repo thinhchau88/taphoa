@@ -52,6 +52,14 @@ interface ProductCatalog
 
     public function find(int $productId): ?ProductData;
 
+    /**
+     * Batched lookup including soft-deleted products, keyed by product ID (for wishlist lifecycle safety).
+     *
+     * @param  list<int>  $productIds
+     * @return array<int, array{product: ProductData, isSoftDeleted: bool}>
+     */
+    public function findManyWithTrashed(array $productIds): array;
+
     public function findActiveBySlug(string $slug): ?ProductData;
 
     public function findSellableUnit(int $variantUnitId): ?SellableUnitData;

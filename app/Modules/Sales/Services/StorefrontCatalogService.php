@@ -17,6 +17,7 @@ use App\Modules\Promotion\Contracts\ProductDiscountResolver;
 use App\Modules\Sales\Contracts\StorefrontCatalogQuery;
 use App\Modules\Sales\DTOs\StorefrontProductCardData;
 use App\Modules\Sales\DTOs\StorefrontProductDetailData;
+use App\Modules\Sales\DTOs\WishlistEntryData;
 
 final class StorefrontCatalogService implements StorefrontCatalogQuery
 {
@@ -280,5 +281,89 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
         }
 
         return $this->cards($related, $customerId);
+    }
+
+    /**
+     * @param  list<int>  $productIds
+     * @return list<WishlistEntryData>
+     */
+    public function wishlistEntries(array $productIds, ?int $customerId = null): array
+    {
+        if ($productIds === []) {
+            return [];
+        }
+
+        $loaded = $this->products->findManyWithTrashed($productIds);
+
+        $activeProducts = [];
+        foreach ($productIds as $pid) {
+            if (! isset($loaded[$pid])) {
+                continue;
+            }
+            $row = $loaded[$pid];
+            if (! $row['isSoftDeleted'] && $row['product']->status === ProductStatus::ACTIVE) {
+                $activeProducts[] = $row['product'];
+            }
+        }
+
+        $cardsById = [];
+        foreach ($this->cards($activeProducts, $customerId) as $card) {
+            $cardsById[$card->product->id] = $card;
+        }
+
+        $entries = [];
+        foreach ($productIds as $pid) {
+            if (! isset($loaded[$pid])) {
+                continue;
+            }
+            $row = $loaded[$pid];
+            $product = $row['product'];
+
+            if ($row['isSoftDeleted']) {
+                $entries[] = new WishlistEntryData(
+                    productId: $pid,
+                    state: WishlistEntryData::STATE_DELETED,
+                    name: $product->name,
+                    primaryImagePath: $product->primaryImagePath(),
+                    card: null,
+                    unavailableLabel: 'Sản phẩm không còn tồn tại',
+                );
+
+                continue;
+            }
+
+            if ($product->status !== ProductStatus::ACTIVE) {
+                $entries[] = new WishlistEntryData(
+                    productId: $pid,
+                    state: WishlistEntryData::STATE_INACTIVE,
+                    name: $product->name,
+                    primaryImagePath: $product->primaryImagePath(),
+                    card: null,
+                    unavailableLabel: 'Sản phẩm ngừng kinh doanh',
+                );
+
+                continue;
+            }
+
+            $card = $cardsById[$pid] ?? null;
+            $defaultUnit = $product->defaultVariant()?->basisUnit();
+            $unavailableLabel = null;
+            if ($defaultUnit === null || ! $defaultUnit->isActive || ! $defaultUnit->isSellableOnline) {
+                $unavailableLabel = 'Không bán online';
+            } elseif ($card !== null && ! $card->isInStock) {
+                $unavailableLabel = 'Hết hàng';
+            }
+
+            $entries[] = new WishlistEntryData(
+                productId: $pid,
+                state: WishlistEntryData::STATE_ACTIVE,
+                name: $product->name,
+                primaryImagePath: $product->primaryImagePath(),
+                card: $card,
+                unavailableLabel: $unavailableLabel,
+            );
+        }
+
+        return $entries;
     }
 }

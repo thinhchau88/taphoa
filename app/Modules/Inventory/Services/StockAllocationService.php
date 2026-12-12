@@ -19,6 +19,7 @@ use App\Shared\Audit\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
 use App\Shared\Money\Money;
 use App\Shared\Support\BusinessTime;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Event;
@@ -671,20 +672,27 @@ final class StockAllocationService implements StockAllocator
      */
     private function selectFefoCandidateBalances(int $warehouseId, int $unitId, string $today): Collection
     {
+        // Read min_shelf_life_days WITHOUT locking products/product_variants so FOR UPDATE below
+        // locks only inventory_batch_balances / inventory_batches (prevents FK lock-order deadlocks).
+        $minShelfLifeDays = (int) ($this->db->table('product_variant_units')
+            ->join('product_variants', 'product_variant_units.product_variant_id', '=', 'product_variants.id')
+            ->join('products', 'product_variants.product_id', '=', 'products.id')
+            ->where('product_variant_units.id', $unitId)
+            ->value('products.min_shelf_life_days') ?? 0);
+
+        $minExpiryDate = $minShelfLifeDays > 0
+            ? CarbonImmutable::parse($today)->addDays($minShelfLifeDays)->toDateString()
+            : $today;
+
         return InventoryBatchBalance::query()
             ->join('inventory_batches', 'inventory_batch_balances.inventory_batch_id', '=', 'inventory_batches.id')
-            ->join('product_variants', 'inventory_batch_balances.product_variant_id', '=', 'product_variants.id')
-            ->join('products', 'product_variants.product_id', '=', 'products.id')
             ->where('inventory_batch_balances.warehouse_id', $warehouseId)
             ->where('inventory_batch_balances.product_variant_unit_id', $unitId)
             ->whereColumn('inventory_batch_balances.on_hand_quantity', '>', 'inventory_batch_balances.reserved_quantity')
             ->where('inventory_batches.status', BatchStatus::ACTIVE->value)
-            ->where(function ($q) use ($today): void {
+            ->where(function ($q) use ($minExpiryDate): void {
                 $q->whereNull('inventory_batches.expires_on')
-                    ->orWhereRaw(
-                        'inventory_batches.expires_on >= DATE_ADD(?, INTERVAL COALESCE(products.min_shelf_life_days, 0) DAY)',
-                        [$today],
-                    );
+                    ->orWhere('inventory_batches.expires_on', '>=', $minExpiryDate);
             })
             ->orderByRaw('CASE WHEN inventory_batches.expires_on IS NULL THEN 1 ELSE 0 END ASC')
             ->orderBy('inventory_batches.expires_on')

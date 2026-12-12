@@ -2,6 +2,20 @@
 
 Significant changes per phase. Newest first.
 
+## Project Improvement — Batch 5 (Final): Wishlist / Favorite Products & Final Regression/Concurrency Verification (2026-12-12)
+
+### Added
+- **Wishlist Backend (`Customer` & `Sales` modules):** added `Wishlist` model, `WishlistContract`, and `WishlistService` supporting DB-persisted favorites for authenticated customers (duplicate-safe, owner-scoped) and session-backed favorites (`wishlist_product_ids`) for guests with automatic deduplicated merge on login/registration (`LoginController`, `RegisterController`) preserving existing customer favorites.
+- **Per-request O(1) Wishlist View Composer:** registered in `CustomerServiceProvider` (cached on `$request->attributes`, 0 DB queries for guests and 1 query total per authenticated request) so Header counter and all product cards stay within `QueryCountTest` budgets.
+- **Storefront Wishlist UI & Routes:** added `GET /yeu-thich`, `POST /yeu-thich/toggle/{productId}`, and `DELETE /yeu-thich/{productId}`; added Header heart icon + live counter badge, CSRF-protected AJAX heart toggles on `<x-storefront.product-card>` across Homepage, Catalog, Search, Related Products, and Product Detail, sidebar link in `/account`, and `/yeu-thich` page reusing `<x-storefront.product-card>` with current price, active discount, stock availability, add-to-cart, remove action, empty state, and safe lifecycle cards for inactive (`Sản phẩm ngừng kinh doanh`), soft-deleted (`Sản phẩm không còn tồn tại`), out-of-stock (`Hết hàng`), and non-online (`Không bán online`) products.
+- **Tests, Docs & Final Report:** added `tests/Feature/Storefront/Batch5WishlistTest.php` (2 comprehensive tests), updated `docs/data-dictionary.md` and `docs/database-erd.md` for all 3 additive improvement tables (`product_relations`, `product_discounts`, `wishlists`), and exported the final PM review report to `docs/improvements/reports/batch-5-report.md` with 8 Desktop/Mobile screenshots under `docs/improvements/reports/batch-5-screenshots/`.
+
+### Fixed
+- **InnoDB Concurrency Deadlock (`StockAllocationService`):** separated the read-only `products.min_shelf_life_days` lookup from `selectFefoCandidateBalances()` so `FOR UPDATE` locks only `inventory_batch_balances` and `inventory_batches` (never `products` / `product_variants`). Verified full `ConcurrencyTest` **7/7 passed** (0 deadlocks across 6–12 concurrent clients) and full test suite **285 passed, 0 skipped, 0 failed (3,160 assertions)**.
+
+### Database
+- Migration `2026_12_12_000930_create_wishlists_table` (final total migrations: **34**; unique `(customer_id, product_id)`, index `(customer_id, created_at, id)`, `ON DELETE CASCADE` on `customer_id` and `product_id`).
+
 ## Project Improvement — Batch 4: Product-Level Discounts & Single-Coupon Combination (2026-12-12)
 
 ### Added

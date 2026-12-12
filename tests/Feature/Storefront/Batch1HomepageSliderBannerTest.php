@@ -214,11 +214,11 @@ class Batch1HomepageSliderBannerTest extends TestCase
             $response->assertSee('Nước ngọt Pepsi 330ml');
             $response->assertSee('class="product-card"', false);
             $response->assertSee('product-card__add-btn', false);
-            // Batch 2 wires real stock badge; Batch 3 (discount) & Batch 5 (wishlist) remain absent.
+            // Real stock badge (Batch 2) and wishlist toggle (Batch 5) are wired; no active discount -> no fake discount badge.
             $response->assertSee('product-card__stock', false);
             $response->assertSee('Còn hàng');
+            $response->assertSee('product-card__wishlist', false);
             $response->assertDontSee('product-card__discount', false);
-            $response->assertDontSee('product-card__wishlist', false);
         }
     }
 }

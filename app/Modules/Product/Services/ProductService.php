@@ -196,6 +196,36 @@ final class ProductService implements ProductCatalog
         return $product ? $this->toProductData($product) : null;
     }
 
+    /**
+     * @param  list<int>  $productIds
+     * @return array<int, array{product: ProductData, isSoftDeleted: bool}>
+     */
+    public function findManyWithTrashed(array $productIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $productIds), static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+
+        $models = Product::withTrashed()
+            ->whereIn('id', $ids)
+            ->with($this->eagerRelations())
+            ->get();
+
+        $dtos = $this->mapProducts($models);
+        $byId = [];
+        foreach ($models as $idx => $model) {
+            if (isset($dtos[$idx])) {
+                $byId[$model->id] = [
+                    'product' => $dtos[$idx],
+                    'isSoftDeleted' => $model->trashed(),
+                ];
+            }
+        }
+
+        return $byId;
+    }
+
     public function findActiveBySlug(string $slug): ?ProductData
     {
         $product = Product::query()

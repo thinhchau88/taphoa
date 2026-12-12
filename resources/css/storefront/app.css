@@ -434,6 +434,18 @@ body.has-modal { overflow: hidden; }
 .mini-cart__summary-row--discount, .cart-totals__row--discount { color: var(--color-danger); }
 .unit-option__form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
+.product-detail__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 14px; }
+.product-detail__wishlist-btn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-text); font-size: .9rem; font-weight: 600; cursor: pointer; transition: border-color .15s ease, color .15s ease, background .15s ease; }
+.product-detail__wishlist-btn:hover, .product-detail__wishlist-btn.is-active { border-color: var(--color-danger-border); background: var(--color-danger-surface); color: var(--color-danger); }
+.product-detail__wishlist-btn i { font-size: 1.15rem; }
+
+.wishlist-grid__cell { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wishlist-grid__cell > .product-card { flex: 1; }
+.wishlist-grid__note { margin-top: -2px; }
+.wishlist-grid__remove-form { margin: 0; }
+.product-card--unavailable { opacity: .82; background: var(--color-surface-soft); }
+.product-card--unavailable .product-card__img { filter: grayscale(65%); }
+
 .product-specs-panel { margin-top: 22px; padding: 18px 20px; border-radius: var(--radius); background: var(--color-surface-tint); border: 1px solid var(--color-border); }
 .product-specs-panel__title { font-weight: 700; font-size: .95rem; color: var(--color-primary); margin-bottom: 12px; }
 .product-specs-list { margin: 0; display: grid; gap: 8px; }

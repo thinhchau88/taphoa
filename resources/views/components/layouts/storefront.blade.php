@@ -84,6 +84,12 @@
                 <a class="icon-btn icon-btn--accent {{ $accountHref === '#' ? 'is-disabled' : '' }}" href="{{ $accountHref }}" aria-label="{{ $customerLoggedIn ? 'Tài khoản của tôi' : 'Đăng nhập' }}">
                     <i class="ti ti-user" aria-hidden="true"></i>
                 </a>
+                @if (Route::has('wishlist.index'))
+                    <a class="icon-btn" href="{{ route('wishlist.index') }}" aria-label="Sản phẩm yêu thích">
+                        <i class="ti ti-heart" aria-hidden="true"></i>
+                        <span class="icon-btn__count" data-wishlist-count>{{ (int) ($headerWishlistCount ?? 0) }}</span>
+                    </a>
+                @endif
                 @php
                     $cartCountVal = (int) ($headerCartCount ?? 0);
                     $cartSummaryLabel = $headerCartSubtotal
