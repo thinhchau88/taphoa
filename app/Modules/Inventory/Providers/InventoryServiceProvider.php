@@ -7,12 +7,14 @@ namespace App\Modules\Inventory\Providers;
 use App\Modules\Inventory\Contracts\GoodsReceiptPort;
 use App\Modules\Inventory\Contracts\StockAdjustmentPort;
 use App\Modules\Inventory\Contracts\StockAllocator;
+use App\Modules\Inventory\Contracts\StockConversionPort;
 use App\Modules\Inventory\Contracts\StockQuery;
 use App\Modules\Inventory\Contracts\WarehouseDirectory;
 use App\Modules\Inventory\Services\GoodsReceiptService;
 use App\Modules\Inventory\Services\InventoryQueryService;
 use App\Modules\Inventory\Services\StockAdjustmentService;
 use App\Modules\Inventory\Services\StockAllocationService;
+use App\Modules\Inventory\Services\StockConversionService;
 use App\Modules\Inventory\Services\WarehouseService;
 use App\Modules\Product\Contracts\ProductCatalog;
 use App\Modules\Supplier\Contracts\PurchaseOrderPort;
@@ -69,5 +71,16 @@ final class InventoryServiceProvider extends ServiceProvider
             );
         });
         $this->app->alias(StockAdjustmentService::class, StockAdjustmentPort::class);
+
+        $this->app->singleton(StockConversionService::class, function ($app): StockConversionService {
+            return new StockConversionService(
+                db: $app->make('db')->connection(),
+                warehouses: $app->make(WarehouseDirectory::class),
+                sequences: $app->make(SequenceGenerator::class),
+                audit: $app->make(AuditLogger::class),
+                time: $app->make(BusinessTime::class),
+            );
+        });
+        $this->app->alias(StockConversionService::class, StockConversionPort::class);
     }
 }

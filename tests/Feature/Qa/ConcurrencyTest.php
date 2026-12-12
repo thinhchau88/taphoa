@@ -400,4 +400,70 @@ class ConcurrencyTest extends TestCase
         }
         $this->assertReconciles();
     }
+
+    public function test_stock_conversion_racing_with_pos_sales_never_oversells_or_deadlocks(): void
+    {
+        $beer = $this->beerProduct('CC-CONV', canPrice: 25000, cartonPrice: 560000);
+        $this->receive([[
+            'variant_unit_id' => $beer['carton'],
+            'quantity' => 4,
+            'unit_cost' => 480000,
+            'batch_code' => 'CV-RACE',
+            'expires_on' => $this->day(90),
+        ]]);
+        $batchId = (int) DB::table('inventory_batches')->where('batch_code', 'CV-RACE')->value('id');
+        $customer = $this->customer('Khách mua thùng đua');
+
+        // 4 cartons in stock: 4 workers try to convert 1 carton -> 24 cans AND 4 workers try to sell 1 carton at once
+        $jobs = [];
+        for ($i = 0; $i < 4; $i++) {
+            $jobs[] = [
+                'action' => 'convert',
+                'batch_id' => $batchId,
+                'source_unit_id' => $beer['carton'],
+                'target_unit_id' => $beer['can'],
+                'quantity' => 1,
+                'key' => "cc-conv-{$i}",
+            ];
+            $jobs[] = [
+                'action' => 'pos_sale',
+                'customer_id' => $customer,
+                'unit_id' => $beer['carton'],
+                'quantity' => 1,
+                'pay' => '560000',
+                'key' => "cc-conv-sale-{$i}",
+            ];
+        }
+
+        $results = $this->race($jobs);
+        $summary = $this->summarise($results);
+
+        $this->assertSame(0, $summary['deadlocks'], 'deadlock: '.json_encode($summary));
+        $this->assertSame([], $summary['errors'], 'unexpected error: '.json_encode($summary));
+        $this->assertSame(4, $summary['ok'], 'exactly 4 cartons total may succeed (convert + sell): '.json_encode($summary));
+
+        $convertedCount = 0;
+        $soldCount = 0;
+        foreach ($results as $r) {
+            if ($r['ok'] !== true) {
+                continue;
+            }
+            if (isset($r['result']['conversion_id'])) {
+                $convertedCount++;
+            } elseif (isset($r['result']['order_id'])) {
+                $soldCount++;
+            }
+        }
+
+        $this->assertSame(4, $convertedCount + $soldCount);
+
+        $cartonStock = $this->unitStock($beer['carton']);
+        $canStock = $this->unitStock($beer['can']);
+        $this->assertSame(0, $cartonStock->on_hand_quantity);
+        $this->assertSame('0.00', $cartonStock->total_cost);
+        $this->assertSame($convertedCount * 24, $canStock->on_hand_quantity);
+        $this->assertSame(number_format($convertedCount * 480000, 2, '.', ''), $canStock->total_cost);
+
+        $this->assertReconciles();
+    }
 }

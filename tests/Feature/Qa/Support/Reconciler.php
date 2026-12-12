@@ -89,6 +89,32 @@ final class Reconciler
             'basis quantity change = unit change x factor' => '
                 SELECT id FROM inventory_transactions
                 WHERE type NOT IN (\'RESERVE\',\'RELEASE\') AND basis_quantity_change <> CAST(on_hand_change AS SIGNED) * CAST(conversion_factor AS SIGNED)',
+            'conversion ledger sums to zero in basis and cost (per conversion)' => "
+                SELECT c.id, c.code,
+                       COALESCE(SUM(t.basis_quantity_change), 0) AS net_basis,
+                       COALESCE(SUM(t.cost_change), 0) AS net_cost,
+                       COUNT(t.id) AS tx_count
+                FROM stock_conversions c
+                LEFT JOIN inventory_transactions t
+                       ON t.source_type = 'STOCK_CONVERSION' AND t.source_id = c.id
+                GROUP BY c.id, c.code
+                HAVING net_basis <> 0 OR net_cost <> 0 OR tx_count = 0",
+            'conversion item cost and basis match ledger' => "
+                SELECT i.id, i.stock_conversion_id, i.source_quantity, i.target_quantity, i.basis_quantity, i.cost_amount,
+                       COALESCE(SUM(CASE WHEN t.type = 'CONVERT_OUT' THEN -t.on_hand_change ELSE 0 END), 0) AS out_qty,
+                       COALESCE(SUM(CASE WHEN t.type = 'CONVERT_IN' THEN t.on_hand_change ELSE 0 END), 0) AS in_qty,
+                       COALESCE(SUM(CASE WHEN t.type = 'CONVERT_OUT' THEN -t.cost_change ELSE 0 END), 0) AS out_cost,
+                       COALESCE(SUM(CASE WHEN t.type = 'CONVERT_IN' THEN t.cost_change ELSE 0 END), 0) AS in_cost
+                FROM stock_conversion_items i
+                LEFT JOIN inventory_transactions t
+                       ON t.source_type = 'STOCK_CONVERSION'
+                      AND t.source_id = i.stock_conversion_id
+                      AND t.source_line_id = i.id
+                GROUP BY i.id, i.stock_conversion_id, i.source_quantity, i.target_quantity, i.basis_quantity, i.cost_amount
+                HAVING out_qty <> i.source_quantity
+                    OR in_qty <> i.target_quantity
+                    OR out_cost <> i.cost_amount
+                    OR in_cost <> i.cost_amount",
 
             // ---- orders and allocations (docs/financial-calculations.md §13 #4, #5) ----------------------
             'issued/returned order: sum(allocations) = line quantity' => "

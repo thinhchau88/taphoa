@@ -325,14 +325,12 @@ final class OrderService implements OrderDirectory, OrderPort
                     $head = $queues[$unitId][0];
                     $take = min($need, $head['quantity']);
                     $takeCost = $take === $head['quantity'] ? $head['cost'] : $head['cost']->ratio($take, $head['quantity']);
-                    $unitCost = $takeCost->ratio(1, $take);
-
                     OrderItemAllocation::query()->create([
                         'order_item_id' => $item->id,
                         'inventory_batch_id' => $head['piece']->batchId,
                         'inventory_batch_balance_id' => $head['piece']->balanceId,
                         'quantity' => $take,
-                        'unit_cost' => bcdiv((string) $unitCost->amount(), '1', 4),
+                        'unit_cost' => bcdiv((string) $takeCost->amount(), (string) $take, 4),
                         'total_cost' => $takeCost->toDecimal(),
                         'created_at' => $now,
                     ]);
@@ -350,8 +348,7 @@ final class OrderService implements OrderDirectory, OrderPort
                 }
 
                 if ($itemQty > 0) {
-                    $avgUnitCost = $itemCost->ratio(1, $itemQty);
-                    $item->unit_cost = bcdiv((string) $avgUnitCost->amount(), '1', 4);
+                    $item->unit_cost = bcdiv((string) $itemCost->amount(), (string) $itemQty, 4);
                     $item->cost_total = $itemCost->toDecimal();
                     $item->save();
                     $orderCost = $orderCost->add($itemCost);

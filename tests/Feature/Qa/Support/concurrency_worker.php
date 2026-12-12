@@ -17,6 +17,7 @@ declare(strict_types=1);
  */
 
 use App\Modules\Credit\Contracts\CreditLedger;
+use App\Modules\Inventory\Contracts\StockConversionPort;
 use App\Modules\Order\Enums\FulfilmentType;
 use App\Modules\Order\Enums\OrderChannel;
 use App\Modules\Order\Enums\OrderStatus;
@@ -47,9 +48,10 @@ try {
     $sales = $app->make(SaleCheckout::class);
     $payments = $app->make(PaymentProcessor::class);
     $credit = $app->make(CreditLedger::class);
+    $conversions = $app->make(StockConversionPort::class);
     $adminId = (int) ($job['admin_id'] ?? 0);
 
-    $action = static function () use ($job, $sales, $payments, $credit, $adminId): array {
+    $action = static function () use ($job, $sales, $payments, $credit, $conversions, $adminId): array {
         switch ($job['action']) {
             case 'pos_sale':
                 $order = $sales->placePosOrder(new PlaceSaleRequest(
@@ -113,6 +115,22 @@ try {
                 $order = $sales->transitionOrder((int) $job['order_id'], OrderStatus::SHIPPING, $adminId, 'Worker');
 
                 return ['order_id' => $order->id, 'status' => $order->status->value];
+
+            case 'convert':
+                $conv = $conversions->convert(
+                    lines: [[
+                        'batch_id' => (int) $job['batch_id'],
+                        'source_variant_unit_id' => (int) $job['source_unit_id'],
+                        'target_variant_unit_id' => (int) $job['target_unit_id'],
+                        'source_quantity' => (int) $job['quantity'],
+                    ]],
+                    reason: 'Concurrent race conversion',
+                    actorAdminId: $adminId,
+                    actorName: 'Worker',
+                    idempotencyKey: $job['key'] ?? null,
+                );
+
+                return ['conversion_id' => $conv->id, 'code' => $conv->code];
         }
 
         throw new InvalidArgumentException('unknown action '.($job['action'] ?? ''));

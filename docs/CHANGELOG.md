@@ -2,6 +2,21 @@
 
 Significant changes per phase. Newest first.
 
+## Stock Conversion — Batch SC-2: Core Stock Conversion Engine, Reversal, Admin UI & Concurrency (2026-12-12)
+
+### Added
+- **Stock Conversion Core (`Inventory` module):** added `CONVERT_OUT` and `CONVERT_IN` to `InventoryTransactionType`, `StockConversion`/`StockConversionItem` append-only models, `StockConverted` event, DTOs (`StockConversionData`, `StockConversionItemData`, `ConvertibleBatchOptionData`), `StockConversionPort` contract (bound in `InventoryServiceProvider`), and `StockConversionService`.
+- **Business, Cost & Reversal Guarantees:** enforces zero silent conversion, same variant & `ACTIVE` non-expired batch, whole-number basis conservation (split & merge), exact cost preservation via `Money::ratio` (sweeping remaining balance cost on full depletion — zero rounding drift), reserved-quantity protection, inactive-source draining vs active-target rule, `idempotency_key` deduplication, and one-time append-only Reversal (`reverses_conversion_id`) blocked after any subsequent target balance movement and restoring exact original quantities & `cost_amount`.
+- **Admin UI (`/admin/stock-conversions`, guarded by `permission:inventory.convert`):** activates the `"Chuyển đổi đơn vị"` sidebar menu with list/filter (`index`), FEFO-assisted creation form with live quantity & cost preview (`create` + AJAX `options`), and detail view with reversal action (`show` + `reverse`).
+- **Reconciler & Concurrency Tests:** extended `Tests\Feature\Qa\Support\Reconciler` with +2 conversion SQL invariants (**32** total invariants), added `tests/Feature/Inventory/StockConversionTest.php` (3 tests, 57 assertions), and added a multi-process convert-vs-POS-sale race to `ConcurrencyTest` (**8/8 passed**, 0 deadlocks). Exported PM review report to `docs/improvements/reports/batch-sc2-report.md`.
+
+### Fixed
+- **Fractional Allocation Unit Cost Precision (`OrderService::recordAllocations`):** replaced integer-rounded `$takeCost->ratio(1, $take)` with `bcdiv((string) $takeCost->amount(), (string) $take, 4)` (and same for `order_items.unit_cost`) so fractional per-unit costs (e.g., `500,000đ / 24 cans = 20,833.3333đ`) preserve 4-decimal display precision and pass `Reconciler`.
+- **InnoDB Concurrency Safety (`StockConversionService`):** pre-seeds missing `inventory_stocks` rows via `insertOrIgnore`, avoids `lockForUpdate()` gap locks on empty `uq_stock_conversions_idempotency_key`, avoids locking `inventory_batches` ahead of balances, and uses locking reads in deterministic `(batch_id, unit_id)` order to prevent stale `REPEATABLE READ` MVCC snapshots.
+
+### Database
+- Migration `2026_12_13_000940_create_stock_conversions_tables` (total migrations: **35**; creates `stock_conversions` and `stock_conversion_items` with unique constraints, composite FKs `(source_variant_unit_id, product_variant_id)` & `(target_variant_unit_id, product_variant_id)`, and all 5 DB `CHECK` constraints).
+
 ## Stock Conversion — Batch SC-1: Multi-Unit Packaging Management on Products (2026-12-12)
 
 ### Added
