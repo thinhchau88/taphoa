@@ -21,5 +21,6 @@ final readonly class CartItemData
         public int $availableQuantity,
         public string $unitPrice,
         public string $lineTotal,
+        public bool $isAvailable = true,
     ) {}
 }

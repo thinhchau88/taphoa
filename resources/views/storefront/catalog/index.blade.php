@@ -82,40 +82,9 @@
                     <p class="text-muted">Không tìm thấy sản phẩm phù hợp với điều kiện lọc.</p>
                 </div>
             @else
-                <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px;">
+                <div class="product-grid product-grid--4">
                     @foreach ($catalog['items'] as $card)
-                        <article class="panel" style="display: flex; flex-direction: column; justify-content: space-between; padding: 14px;">
-                            <div>
-                                @if ($card->product->primaryImagePath())
-                                    <a href="{{ route('products.show', $card->product->slug) }}" style="display: block; margin-bottom: 10px; border-radius: var(--radius-sm); overflow: hidden; background: var(--color-surface-soft); aspect-ratio: 1 / 1;">
-                                        <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($card->product->primaryImagePath()) }}" alt="{{ $card->product->name }}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;">
-                                    </a>
-                                @endif
-                                <a href="{{ route('products.show', $card->product->slug) }}" style="font-weight: 600; display: block; margin-bottom: 4px;">
-                                    {{ $card->product->name }}
-                                </a>
-                                <div class="text-muted" style="font-size: 13px; margin-bottom: 10px;">
-                                    {{ $card->product->categoryName }}{{ $card->product->brandName ? ' · ' . $card->product->brandName : '' }}
-                                </div>
-                            </div>
-                            <div>
-                                <div class="price" style="margin-bottom: 10px;">
-                                    @if ($card->price->found && $card->price->unitPrice)
-                                        {{ $card->price->unitPrice->format() }}
-                                    @else
-                                        <span class="text-muted" style="font-size: 14px;">Liên hệ</span>
-                                    @endif
-                                </div>
-                                @if ($card->defaultVariantUnitId && $card->price->found)
-                                    <form method="POST" action="{{ route('cart.items.add') }}">
-                                        @csrf
-                                        <input type="hidden" name="variant_unit_id" value="{{ $card->defaultVariantUnitId }}">
-                                        <input type="hidden" name="quantity" value="1">
-                                        <x-storefront.button type="submit" variant="primary" style="width: 100%;">Thêm vào giỏ</x-storefront.button>
-                                    </form>
-                                @endif
-                            </div>
-                        </article>
+                        <x-storefront.product-card :card="$card" :is-in-stock="$card->isInStock" :show-stock-badge="true" />
                     @endforeach
                 </div>
 

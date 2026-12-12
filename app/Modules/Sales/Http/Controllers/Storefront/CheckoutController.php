@@ -64,6 +64,7 @@ final class CheckoutController extends Controller
             'activePromotions' => $this->promotions->listActive(),
             'bankTransferAvailable' => $this->bankTransfer->isAvailable(),
             'gatewayCodes' => $this->payments->availableGatewayCodes(),
+            'headerCartSubtotal' => Money::fromDecimal($cart->subtotal)->format(),
         ]);
     }
 

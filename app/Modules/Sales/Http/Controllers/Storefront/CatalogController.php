@@ -9,6 +9,8 @@ use App\Modules\Brand\Contracts\BrandCatalog;
 use App\Modules\Category\Contracts\CategoryCatalog;
 use App\Modules\Inventory\Contracts\StockQuery;
 use App\Modules\Product\Contracts\AttributeCatalog;
+use App\Modules\Product\Enums\ProductStatus;
+use App\Modules\Product\Enums\VariantStatus;
 use App\Modules\Promotion\Contracts\PromotionDirectory;
 use App\Modules\Sales\Contracts\StorefrontCatalogQuery;
 use Illuminate\Http\Request;
@@ -70,10 +72,21 @@ final class CatalogController extends Controller
         $detail = $this->catalog->findProductBySlug($slug, $cid);
         abort_if($detail === null, 404);
 
-        $unitAvailability = [];
+        $allUnitIds = [];
         foreach ($detail->product->variants as $variant) {
             foreach ($variant->units as $unit) {
-                $unitAvailability[$unit->id] = $this->stockQuery->availability($unit->id)->availableQuantity;
+                $allUnitIds[] = $unit->id;
+            }
+        }
+        $rawAvailability = $this->stockQuery->sellableAvailabilityMany($allUnitIds);
+
+        $unitAvailability = [];
+        $productActive = $detail->product->status === ProductStatus::ACTIVE;
+        foreach ($detail->product->variants as $variant) {
+            $variantActive = $variant->status === VariantStatus::ACTIVE;
+            foreach ($variant->units as $unit) {
+                $eligible = $productActive && $variantActive && $unit->isActive && $unit->isSellableOnline;
+                $unitAvailability[$unit->id] = $eligible ? ($rawAvailability[$unit->id] ?? 0) : 0;
             }
         }
 

@@ -30,7 +30,8 @@ final class ContentItemRequest extends FormRequest
             'title' => ['required', 'string', 'max:200'],
             'subtitle' => ['nullable', 'string', 'max:400'],
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
-            // Only relative paths ("/san-pham") or http(s) URLs: never javascript:, data:, or protocol-relative "//host".
+            // Support internal relative paths ("/san-pham", "/khuyen-mai") and http(s) URLs per existing Phase 10 contract;
+            // never allow javascript:, data:, ftp:, or protocol-relative "//host".
             'link_url' => ['nullable', 'string', 'max:300', 'regex:~^(https?://[^\s]+|/(?!/)[^\s]*)$~i'],
             'button_text' => ['nullable', 'string', 'max:80'],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:65535'],

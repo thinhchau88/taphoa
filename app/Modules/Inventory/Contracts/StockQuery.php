@@ -13,6 +13,22 @@ interface StockQuery
     public function availability(int $variantUnitId): StockAvailabilityData;
 
     /**
+     * Actual sellable quantity for ONE exact selling unit in the default warehouse.
+     * Excludes BLOCKED/EXPIRED/DEPLETED batches, reserved stock, expired batches, and batches
+     * violating the product's min_shelf_life_days. Never converts stock from another selling unit.
+     */
+    public function sellableAvailability(int $variantUnitId): int;
+
+    /**
+     * Batched sellable quantity lookup keyed by product_variant_unit_id (0 when none).
+     * Queries strictly the exact product_variant_unit_id rows (zero automatic unit conversion).
+     *
+     * @param  list<int>  $variantUnitIds
+     * @return array<int, int>
+     */
+    public function sellableAvailabilityMany(array $variantUnitIds): array;
+
+    /**
      * @return list<StockAvailabilityData>
      */
     public function listStocks(): array;

@@ -16,6 +16,7 @@ class CatalogDemoSeeder extends Seeder
             BrandSeeder::class,
             AttributeSeeder::class,
             ProductSeeder::class,
+            BannerDemoSeeder::class,
         ]);
     }
 }

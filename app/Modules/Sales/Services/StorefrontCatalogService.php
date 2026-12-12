@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Modules\Sales\Services;
 
 use App\Modules\Customer\Contracts\CustomerDirectory;
+use App\Modules\Inventory\Contracts\StockQuery;
 use App\Modules\Pricing\Contracts\PriceResolver;
 use App\Modules\Pricing\DTOs\PriceQuery;
 use App\Modules\Pricing\DTOs\ResolvedPrice;
 use App\Modules\Product\Contracts\ProductCatalog;
 use App\Modules\Product\DTOs\ProductData;
+use App\Modules\Product\Enums\ProductStatus;
+use App\Modules\Product\Enums\VariantStatus;
 use App\Modules\Sales\Contracts\StorefrontCatalogQuery;
 use App\Modules\Sales\DTOs\StorefrontProductCardData;
 use App\Modules\Sales\DTOs\StorefrontProductDetailData;
@@ -20,6 +23,7 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
         private readonly ProductCatalog $products,
         private readonly PriceResolver $pricing,
         private readonly CustomerDirectory $customers,
+        private readonly StockQuery $stockQuery,
     ) {}
 
     /**
@@ -41,7 +45,16 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
         $groupId = $customer->customerGroupId ?? $this->customers->registrationDefaultGroup()->id;
         $priceListId = $customer?->priceListId;
 
-        return array_map(function (ProductData $product) use ($customer, $groupId, $priceListId): StorefrontProductCardData {
+        $defaultUnitIds = [];
+        foreach ($items as $product) {
+            $defaultUnit = $product->defaultVariant()?->basisUnit();
+            if ($defaultUnit !== null) {
+                $defaultUnitIds[] = $defaultUnit->id;
+            }
+        }
+        $sellableByUnit = $this->stockQuery->sellableAvailabilityMany($defaultUnitIds);
+
+        return array_map(function (ProductData $product) use ($customer, $groupId, $priceListId, $sellableByUnit): StorefrontProductCardData {
             $defaultVariant = $product->defaultVariant();
             $defaultUnit = $defaultVariant?->basisUnit();
 
@@ -55,10 +68,19 @@ final class StorefrontCatalogService implements StorefrontCatalogQuery
                 ))
                 : ResolvedPrice::missing('Sản phẩm chưa có đơn vị bán.');
 
+            $isInStock = $product->status === ProductStatus::ACTIVE
+                && $defaultVariant !== null
+                && $defaultVariant->status === VariantStatus::ACTIVE
+                && $defaultUnit !== null
+                && $defaultUnit->isActive
+                && $defaultUnit->isSellableOnline
+                && (($sellableByUnit[$defaultUnit->id] ?? 0) > 0);
+
             return new StorefrontProductCardData(
                 product: $product,
                 defaultVariantUnitId: $defaultUnit?->id,
                 price: $price,
+                isInStock: $isInStock,
             );
         }, $items);
     }

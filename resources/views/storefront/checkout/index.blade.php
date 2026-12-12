@@ -1,4 +1,4 @@
-<x-layouts.storefront title="Thanh toán đơn hàng" :breadcrumbs="[['label' => 'Giỏ hàng', 'url' => route('cart.index')], ['label' => 'Thanh toán']]">
+<x-layouts.storefront title="Thanh toán đơn hàng" :breadcrumbs="[['label' => 'Giỏ hàng', 'url' => route('cart.index')], ['label' => 'Thanh toán']]" :header-cart-subtotal="$headerCartSubtotal ?? null">
     <h1 style="margin-bottom: 18px;">Thanh toán đơn hàng</h1>
 
     @php

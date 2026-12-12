@@ -1,5 +1,16 @@
-<x-layouts.storefront title="Giỏ hàng" :breadcrumbs="[['label' => 'Giỏ hàng']]">
-    <h1 style="margin-bottom: 18px;">Giỏ hàng của bạn</h1>
+<x-layouts.storefront title="Giỏ hàng" :breadcrumbs="[['label' => 'Giỏ hàng']]" :header-cart-subtotal="$headerCartSubtotal ?? null">
+    <h1 class="page-title">Giỏ hàng của bạn</h1>
+
+    @if (! empty($cart->unavailableNotices))
+        <div class="alert alert--warning" role="alert">
+            <div class="alert__icon"><i class="ti ti-alert-triangle" aria-hidden="true"></i></div>
+            <div class="alert__body">
+                @foreach ($cart->unavailableNotices as $notice)
+                    <div>{{ $notice }}</div>
+                @endforeach
+            </div>
+        </div>
+    @endif
 
     @if (count($cart->items) === 0)
         <div class="empty-state panel">
@@ -9,70 +20,174 @@
             <x-storefront.button :href="route('products.index')" variant="primary">Khám phá sản phẩm</x-storefront.button>
         </div>
     @else
-        <div class="layout-split layout-split--summary">
-            <div class="panel">
-                <x-storefront.table>
-                    <thead>
-                        <tr>
-                            <th>Sản phẩm</th>
-                            <th>Đơn giá</th>
-                            <th>Số lượng</th>
-                            <th>Thành tiền</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($cart->items as $item)
-                            <tr>
-                                <td>
-                                    <a href="{{ route('products.show', $item->productSlug) }}" style="font-weight: 600;">{{ $item->productName }}</a>
-                                    <div class="text-muted" style="font-size: 12px;">{{ $item->variantName ? $item->variantName . ' · ' : '' }}{{ $item->unitName }} (Còn {{ $item->availableQuantity }})</div>
-                                </td>
-                                <td>{{ number_format((float) $item->unitPrice, 0, ',', '.') }} ₫</td>
-                                <td>
-                                    <form method="POST" action="{{ route('cart.items.update', $item->variantUnitId) }}" style="display: flex; gap: 6px; align-items: center;">
-                                        @csrf
-                                        @method('PATCH')
-                                        <input type="number" name="quantity" value="{{ $item->quantity }}" min="1" max="{{ $item->availableQuantity }}" style="width: 68px; padding: 4px 6px; border: 1px solid var(--color-border); border-radius: var(--radius-sm);">
-                                        <button type="submit" class="btn btn--outline" style="padding: 4px 8px; font-size: 12px;">Cập nhật</button>
-                                    </form>
-                                </td>
-                                <td style="font-weight: 700;">{{ number_format((float) $item->lineTotal, 0, ',', '.') }} ₫</td>
-                                <td>
-                                    <form method="POST" action="{{ route('cart.items.remove', $item->variantUnitId) }}">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn--outline" style="padding: 4px 8px; font-size: 12px; color: var(--color-danger);">Xóa</button>
-                                    </form>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </x-storefront.table>
+        @php
+            $hasUnavailableItems = false;
+            foreach ($cart->items as $ci) {
+                if (! $ci->isAvailable) {
+                    $hasUnavailableItems = true;
+                    break;
+                }
+            }
+            $subtotalMoney = \App\Shared\Money\Money::fromDecimal($cart->subtotal);
+            $estimatedShipping = ($freeShipping['enabled'] && $freeShipping['qualified'])
+                ? \App\Shared\Money\Money::zero()
+                : $flatShippingFee;
+            $estimatedTotal = $subtotalMoney->add($estimatedShipping);
+        @endphp
 
-                <div style="margin-top: 12px; display: flex; justify-content: space-between;">
-                    <a href="{{ route('products.index') }}">← Tiếp tục mua sắm</a>
-                    <form method="POST" action="{{ route('cart.clear') }}">
-                        @csrf
-                        <button type="submit" class="btn btn--outline" style="color: var(--color-danger);">Xóa toàn bộ giỏ</button>
-                    </form>
+        <div class="cart-layout">
+            <div class="cart-main">
+                @if ($freeShipping['enabled'])
+                    <div class="shipping-progress shipping-progress--banner {{ $freeShipping['qualified'] ? 'shipping-progress--qualified' : '' }}">
+                        <div class="shipping-progress__text">
+                            <i class="ti {{ $freeShipping['qualified'] ? 'ti-circle-check' : 'ti-package' }}" aria-hidden="true"></i>
+                            @if ($freeShipping['qualified'])
+                                <span>Chúc mừng! Đơn hàng của bạn được <strong>miễn phí giao hàng</strong>.</span>
+                            @else
+                                <span>Thêm <strong>{{ $freeShipping['remaining_formatted'] }}</strong> vào giỏ hàng để được <strong>miễn phí giao hàng</strong>!</span>
+                            @endif
+                        </div>
+                        <div class="shipping-progress__track" role="progressbar" aria-valuenow="{{ $freeShipping['percent'] }}" aria-valuemin="0" aria-valuemax="100">
+                            <div class="shipping-progress__fill" style="width: {{ $freeShipping['percent'] }}%;"></div>
+                        </div>
+                    </div>
+                @endif
+
+                <div class="card cart-table-card">
+                    <div class="table-wrap">
+                        <table class="table cart-table">
+                            <thead>
+                                <tr>
+                                    <th>Sản phẩm</th>
+                                    <th class="is-numeric">Đơn giá</th>
+                                    <th>Số lượng</th>
+                                    <th class="is-numeric">Thành tiền</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($cart->items as $item)
+                                    <tr class="{{ ! $item->isAvailable ? 'cart-table__row--warn' : '' }}">
+                                        <td>
+                                            <div class="cart-item-cell">
+                                                <a href="{{ route('products.show', $item->productSlug) }}" class="cart-item-cell__thumb">
+                                                    @if ($item->imageUrl)
+                                                        <img src="{{ $item->imageUrl }}" alt="{{ $item->productName }}" loading="lazy" decoding="async">
+                                                    @else
+                                                        <span class="cart-item-cell__placeholder" aria-hidden="true"><i class="ti ti-photo"></i></span>
+                                                    @endif
+                                                </a>
+                                                <div class="cart-item-cell__info">
+                                                    <a href="{{ route('products.show', $item->productSlug) }}" class="cart-item-cell__name">
+                                                        {{ $item->productName }}
+                                                    </a>
+                                                    <div class="cart-item-cell__meta">
+                                                        {{ $item->variantName ? $item->variantName.' · ' : '' }}{{ $item->unitName }}
+                                                    </div>
+                                                    @if (! $item->isAvailable)
+                                                        <div class="cart-item-cell__status">
+                                                            @if ($item->availableQuantity <= 0)
+                                                                <span class="badge badge--danger-soft">Hết hàng</span>
+                                                            @else
+                                                                <span class="badge badge--danger-soft">Chỉ còn {{ $item->availableQuantity }} {{ $item->unitName }}</span>
+                                                            @endif
+                                                        </div>
+                                                    @endif
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="is-numeric">{{ \App\Shared\Money\Money::fromDecimal($item->unitPrice)->format() }}</td>
+                                        <td>
+                                            <form method="POST" action="{{ route('cart.items.update', $item->variantUnitId) }}" class="cart-qty-form" data-qty-form>
+                                                @csrf
+                                                @method('PATCH')
+                                                <div class="qty-stepper" data-qty-stepper data-auto-submit="true">
+                                                    <button type="button" class="qty-stepper__btn" data-qty-dec aria-label="Giảm số lượng">−</button>
+                                                    <input
+                                                        type="number"
+                                                        name="quantity"
+                                                        value="{{ $item->quantity }}"
+                                                        min="1"
+                                                        max="{{ max(1, $item->availableQuantity) }}"
+                                                        class="qty-stepper__input"
+                                                        aria-label="Số lượng {{ $item->productName }}"
+                                                    >
+                                                    <button type="button" class="qty-stepper__btn" data-qty-inc aria-label="Tăng số lượng">+</button>
+                                                </div>
+                                                <noscript>
+                                                    <button type="submit" class="btn btn--outline btn--sm">Cập nhật</button>
+                                                </noscript>
+                                            </form>
+                                        </td>
+                                        <td class="is-numeric cart-table__subtotal">{{ \App\Shared\Money\Money::fromDecimal($item->lineTotal)->format() }}</td>
+                                        <td class="is-numeric">
+                                            <form method="POST" action="{{ route('cart.items.remove', $item->variantUnitId) }}">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="cart-remove-btn" title="Xóa khỏi giỏ" aria-label="Xóa {{ $item->productName }}">
+                                                    <i class="ti ti-x" aria-hidden="true"></i>
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="cart-table-card__footer">
+                        <a href="{{ route('products.index') }}" class="cart-continue-link">
+                            <i class="ti ti-arrow-left" aria-hidden="true"></i> Tiếp tục mua sắm
+                        </a>
+                        <form method="POST" action="{{ route('cart.clear') }}">
+                            @csrf
+                            <button type="submit" class="btn btn--secondary btn--sm">Xóa tất cả</button>
+                        </form>
+                    </div>
                 </div>
             </div>
 
-            <aside class="panel">
-                <h2 style="font-size: 18px; margin-bottom: 12px;">Tóm tắt đơn hàng</h2>
-                <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
-                    <span>Tổng số lượng:</span>
-                    <strong>{{ $cart->totalQuantity }}</strong>
+            <aside class="card cart-totals">
+                <h2 class="cart-totals__title">Tóm tắt đơn hàng</h2>
+
+                <div class="cart-totals__row">
+                    <span>Tổng số lượng</span>
+                    <strong>{{ $cart->totalQuantity }} sản phẩm</strong>
                 </div>
-                <div style="display: flex; justify-content: space-between; font-size: 18px; padding-top: 10px; border-top: 1px solid var(--color-border); margin-bottom: 16px;">
-                    <span>Tạm tính:</span>
-                    <strong class="price">{{ number_format((float) $cart->subtotal, 0, ',', '.') }} ₫</strong>
+
+                <div class="cart-totals__row">
+                    <span>Tạm tính</span>
+                    <strong>{{ $subtotalMoney->format() }}</strong>
                 </div>
+
+                <div class="cart-totals__row">
+                    <span>Phí giao hàng dự kiến</span>
+                    @if ($freeShipping['enabled'] && $freeShipping['qualified'])
+                        <strong class="text-success">Miễn phí</strong>
+                    @elseif ($flatShippingFee->amount() > 0)
+                        <strong>{{ $flatShippingFee->format() }}</strong>
+                    @else
+                        <span class="text-muted">Tính khi thanh toán</span>
+                    @endif
+                </div>
+
+                <div class="cart-totals__total">
+                    <span>Tổng dự kiến</span>
+                    <strong class="price">{{ $estimatedTotal->format() }}</strong>
+                </div>
+
+                @if ($hasUnavailableItems)
+                    <p class="cart-totals__warn">Một số sản phẩm trong giỏ hiện không đủ tồn kho khả dụng. Vui lòng điều chỉnh số lượng hoặc xóa trước khi đặt hàng.</p>
+                @endif
+
                 @if (auth('customer')->check())
-                    <x-storefront.button :href="route('checkout.index')" variant="primary" style="width: 100%; text-align: center;">Tiến hành thanh toán</x-storefront.button>
+                    <x-storefront.button
+                        :href="route('checkout.index')"
+                        variant="primary"
+                        class="btn--block {{ $hasUnavailableItems ? 'is-disabled' : '' }}"
+                    >Tiến hành thanh toán</x-storefront.button>
                 @else
-                    <x-storefront.button :href="route('login')" variant="primary" style="width: 100%; text-align: center;">Đăng nhập để đặt hàng</x-storefront.button>
+                    <x-storefront.button :href="route('login')" variant="primary" class="btn--block">Đăng nhập để đặt hàng</x-storefront.button>
                 @endif
             </aside>
         </div>

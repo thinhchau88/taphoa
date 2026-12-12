@@ -2,6 +2,33 @@
 
 Significant changes per phase. Newest first.
 
+## Project Improvement — Batch 2: Header Mini Cart, Cart Page Polish & Unit-Isolated Stock Availability (2026-12-12)
+
+### Added
+- **Unit-isolated sellable stock queries (Phase G):** `StockQuery::sellableAvailability(int $variantUnitId)` and batched `StockQuery::sellableAvailabilityMany(array $variantUnitIds)` in `InventoryQueryService`, querying strictly exact `product_variant_unit_id` rows in `inventory_batch_balances` (default warehouse) with zero automatic unit conversion. Excludes `BLOCKED`, `EXPIRED`, `DEPLETED`, reserved stock, expired batches, and batches violating `products.min_shelf_life_days`.
+- **FEFO & online checkout alignment:** `StockAllocationService::selectFefoCandidateBalances()`, `CartService`, and online `SaleQuoteService` enforce the same `min_shelf_life_days` and sellable batch eligibility rules.
+- **Storefront stock availability badges:** wired real `Còn hàng` / `Hết hàng` badges (gated by `product.status = ACTIVE`, `variant.status = ACTIVE`, `unit.is_active = true`, `unit.is_sellable_online = true`, and `sellableAvailability > 0`) via batched queries on Homepage, Product Listing, and Product Detail (dynamically per selling unit), hiding/blocking add-to-cart for unavailable units.
+- **Header Mini Cart Drawer (Phase C):** right slide-in drawer (`460px` desktop, full-width mobile) matching `images/` File 6, backed by existing `CartServiceContract` / `carts` / `cart_items`, with `GET /gio-hang/mini` and CSRF-protected AJAX add/update/remove handlers for guests and authenticated customers, live VND subtotal synced to header, free-shipping progress notice, empty state, and safe handling of unavailable/deactivated items.
+- **Shopping Cart page polish (`/gio-hang`):** updated to match `images/` File 2 with free-shipping progress banner (`shipping.free_threshold`), `64×64` product thumbnails, `− 1 +` quantity stepper, unavailable item notices/badges, and 73/27 totals split layout.
+- **Tests & Report:** `tests/Feature/Storefront/Batch2MiniCartAndStockAvailabilityTest.php` (4 tests, 68 assertions) and consolidated PM review report in `docs/improvements/reports/batch-2-report.md` with screenshots under `docs/improvements/reports/batch-2-screenshots/`.
+
+### Database
+- No migrations (maintained at 31 migrations; 0 schema changes in Batch 2).
+
+## Project Improvement — Batch 1: Homepage Slider, Banners & Storefront UI Foundation (2026-12-12)
+
+### Added
+- **Reusable product card (`<x-storefront.product-card>`):** square `1:1` image area, circular quick-add `+` button, 2-line title clamp, condensed price, and optional props (`discount`, `isInStock`, `showStockBadge`, `isWishlisted`, `showWishlist`) ready for incremental wiring in Batches 2–5 without faking data in Batch 1. Adopted on Homepage (`/`) and Product Listing (`/san-pham`).
+- **Single top image-only Homepage Slider:** full-width aspect-ratio carousel (`data-hero-slider`, `data-autoslide-ms="10000"`) with clickable `<a><img></a>` slides (no text/CTA overlays; `title` used as internal Admin label / `alt` only), prev/next buttons, pagination dots, and pause-on-hover/focus in `resources/js/storefront/app.js`.
+- **Homepage Service Strip & Banner layout:** 4-column Service Highlights strip below the hero slider, 3-column `HOME_TILE` promotional banner row, featured category strip, and `HOME_WIDE` full-width banner.
+- **Header/Nav polish:** right-side `"Ưu đãi hôm nay SALE"` pill in `resources/views/components/layouts/storefront.blade.php`.
+- **Admin slider form polish:** clarified `title` as internal label / `alt` text, hid unused text-overlay inputs for sliders, and added live `FileReader` image preview before save in `resources/views/admin/slider/_fields.blade.php`.
+- **Idempotent demo banner seeder (`BannerDemoSeeder`):** registered in `CatalogDemoSeeder` ONLY (separate from production `DatabaseSeeder`); generates verified local GD JPEG images on `media_disk` only when absent and seeds `HOME_TILE`/`HOME_WIDE` banners only when `banners` is empty so Admin edits are never overwritten.
+- **Tests & Visual Verification:** `tests/Feature/Storefront/Batch1HomepageSliderBannerTest.php` (4 tests, 54 assertions) and Desktop (1920px) / Mobile (390px) screenshots in `docs/ui-validation/batch1/`.
+
+### Database
+- No migrations (0 schema changes in Batch 1).
+
 ## Phase 12 — Final QA, Security, Performance & Deployment (2026-12-11)
 
 ### Fixed

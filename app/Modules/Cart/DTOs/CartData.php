@@ -8,6 +8,7 @@ final readonly class CartData
 {
     /**
      * @param  list<CartItemData>  $items
+     * @param  list<string>  $unavailableNotices
      */
     public function __construct(
         public ?int $cartId,
@@ -15,5 +16,6 @@ final readonly class CartData
         public int $totalQuantity,
         public string $subtotal,
         public array $items,
+        public array $unavailableNotices = [],
     ) {}
 }

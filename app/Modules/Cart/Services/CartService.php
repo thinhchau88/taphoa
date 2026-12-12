@@ -18,6 +18,7 @@ use App\Shared\Exceptions\BusinessException;
 use App\Shared\Money\Money;
 use App\Shared\Support\BusinessTime;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Support\Facades\Storage;
 
 final class CartService implements CartServiceContract
 {
@@ -78,10 +79,16 @@ final class CartService implements CartServiceContract
                 ->first();
 
             $newQty = ($item->quantity ?? 0) + $quantity;
-            $availability = $this->stockQuery->availability($variantUnitId);
-            if ($newQty > $availability->availableQuantity) {
+            $sellableQty = $this->stockQuery->sellableAvailability($variantUnitId);
+            if ($sellableQty <= 0) {
                 throw new BusinessException(
-                    "Sản phẩm {$unit->productName} ({$unit->unitName}) chỉ còn {$availability->availableQuantity} sản phẩm trong kho.",
+                    "Sản phẩm {$unit->productName} ({$unit->unitName}) hiện đã hết hàng.",
+                    'cart.out_of_stock',
+                );
+            }
+            if ($newQty > $sellableQty) {
+                throw new BusinessException(
+                    "Sản phẩm {$unit->productName} ({$unit->unitName}) chỉ còn {$sellableQty} sản phẩm có thể bán.",
                     'cart.insufficient_stock',
                 );
             }
@@ -129,10 +136,16 @@ final class CartService implements CartServiceContract
                 throw new BusinessException('Sản phẩm không có trong giỏ hàng.', 'cart.item_not_found');
             }
 
-            $availability = $this->stockQuery->availability($variantUnitId);
-            if ($quantity > $availability->availableQuantity) {
+            $sellableQty = $this->stockQuery->sellableAvailability($variantUnitId);
+            if ($sellableQty <= 0) {
                 throw new BusinessException(
-                    "Sản phẩm {$unit->productName} ({$unit->unitName}) chỉ còn {$availability->availableQuantity} sản phẩm trong kho.",
+                    "Sản phẩm {$unit->productName} ({$unit->unitName}) hiện đã hết hàng.",
+                    'cart.out_of_stock',
+                );
+            }
+            if ($quantity > $sellableQty) {
+                throw new BusinessException(
+                    "Sản phẩm {$unit->productName} ({$unit->unitName}) chỉ còn {$sellableQty} sản phẩm có thể bán.",
                     'cart.insufficient_stock',
                 );
             }
@@ -194,10 +207,12 @@ final class CartService implements CartServiceContract
                     ->lockForUpdate()
                     ->first();
 
-                $availability = $this->stockQuery->availability($guestItem->product_variant_unit_id)->availableQuantity;
+                $availability = $this->stockQuery->sellableAvailability($guestItem->product_variant_unit_id);
                 $targetQty = ($existing->quantity ?? 0) + $guestItem->quantity;
                 if ($availability > 0) {
                     $targetQty = min($targetQty, $availability);
+                } else {
+                    continue;
                 }
 
                 if ($targetQty <= 0) {
@@ -251,24 +266,45 @@ final class CartService implements CartServiceContract
     {
         $cart->load('items');
         $items = [];
+        $unavailableNotices = [];
         $subtotal = Money::zero();
         $totalQty = 0;
 
+        $unitIds = $cart->items->pluck('product_variant_unit_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+        $sellableByUnit = $this->stockQuery->sellableAvailabilityMany($unitIds);
+        $mediaDisk = Storage::disk((string) config('filesystems.media_disk', 'public'));
+
         foreach ($cart->items as $row) {
             $unit = $this->products->findSellableUnit($row->product_variant_unit_id);
-            if ($unit === null || ! $unit->isActive || ! $unit->isSellableOnline) {
+            if ($unit === null) {
+                $unavailableNotices[] = 'Một sản phẩm trong giỏ hàng không còn tồn tại và đã được loại khỏi tạm tính.';
+
+                continue;
+            }
+            if (! $unit->isActive || ! $unit->isSellableOnline) {
+                $unavailableNotices[] = "Sản phẩm {$unit->productName} ({$unit->unitName}) hiện đã ngừng bán trực tuyến và được loại khỏi tạm tính.";
+
                 continue;
             }
 
             $product = $this->products->find($unit->productId);
             $resolved = $this->resolvePrice($unit->variantUnitId, $row->quantity, $customerId, failOnMissing: false);
             if ($resolved === null) {
+                $unavailableNotices[] = "Sản phẩm {$unit->productName} ({$unit->unitName}) chưa có giá áp dụng cho nhóm khách hàng của bạn.";
+
                 continue;
             }
 
+            $availableQty = $sellableByUnit[$unit->variantUnitId] ?? 0;
+            $isAvailable = $availableQty >= $row->quantity && $availableQty > 0;
             $lineTotal = $resolved->multiply($row->quantity);
             $subtotal = $subtotal->add($lineTotal);
             $totalQty += $row->quantity;
+
+            $primaryImage = $product?->primaryImagePath();
 
             $items[] = new CartItemData(
                 id: $row->id,
@@ -280,11 +316,12 @@ final class CartService implements CartServiceContract
                 variantName: $unit->variantName,
                 sku: $unit->sku,
                 unitName: $unit->unitName,
-                imageUrl: $product?->primaryImagePath() ? asset('storage/'.$product->primaryImagePath()) : null,
+                imageUrl: $primaryImage !== null ? $mediaDisk->url($primaryImage) : null,
                 quantity: $row->quantity,
-                availableQuantity: $this->stockQuery->availability($unit->variantUnitId)->availableQuantity,
+                availableQuantity: $availableQty,
                 unitPrice: $resolved->toDecimal(),
                 lineTotal: $lineTotal->toDecimal(),
+                isAvailable: $isAvailable,
             );
         }
 
@@ -294,6 +331,7 @@ final class CartService implements CartServiceContract
             totalQuantity: $totalQty,
             subtotal: $subtotal->toDecimal(),
             items: $items,
+            unavailableNotices: $unavailableNotices,
         );
     }
 

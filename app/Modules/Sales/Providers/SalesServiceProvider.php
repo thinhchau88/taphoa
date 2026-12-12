@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Sales\Providers;
 
 use App\Modules\Customer\Contracts\CustomerDirectory;
+use App\Modules\Inventory\Contracts\StockQuery;
 use App\Modules\Pricing\Contracts\PriceResolver;
 use App\Modules\Product\Contracts\ProductCatalog;
 use App\Modules\Sales\Actions\PlaceOnlineOrderAction;
@@ -26,6 +27,7 @@ final class SalesServiceProvider extends ServiceProvider
                 products: $app->make(ProductCatalog::class),
                 pricing: $app->make(PriceResolver::class),
                 customers: $app->make(CustomerDirectory::class),
+                stockQuery: $app->make(StockQuery::class),
             );
         });
 

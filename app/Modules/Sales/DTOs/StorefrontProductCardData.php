@@ -13,5 +13,6 @@ final readonly class StorefrontProductCardData
         public ProductData $product,
         public ?int $defaultVariantUnitId,
         public ResolvedPrice $price,
+        public bool $isInStock = false,
     ) {}
 }

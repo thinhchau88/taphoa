@@ -9,6 +9,7 @@ use App\Modules\Inventory\Contracts\WarehouseDirectory;
 use App\Modules\Inventory\DTOs\BatchBalanceData;
 use App\Modules\Inventory\DTOs\InventoryTransactionData;
 use App\Modules\Inventory\DTOs\StockAvailabilityData;
+use App\Modules\Inventory\Enums\BatchStatus;
 use App\Modules\Inventory\Models\InventoryBatchBalance;
 use App\Modules\Inventory\Models\InventoryStock;
 use App\Modules\Inventory\Models\InventoryTransaction;
@@ -46,6 +47,61 @@ final class InventoryQueryService implements StockQuery
         }
 
         return $this->toAvailabilityData($stock);
+    }
+
+    public function sellableAvailability(int $variantUnitId): int
+    {
+        if ($variantUnitId <= 0) {
+            return 0;
+        }
+
+        return $this->sellableAvailabilityMany([$variantUnitId])[$variantUnitId] ?? 0;
+    }
+
+    /**
+     * @param  list<int>  $variantUnitIds
+     * @return array<int, int>
+     */
+    public function sellableAvailabilityMany(array $variantUnitIds): array
+    {
+        $unitIds = array_values(array_unique(array_filter(
+            array_map('intval', $variantUnitIds),
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($unitIds === []) {
+            return [];
+        }
+
+        $result = array_fill_keys($unitIds, 0);
+        $warehouseId = $this->warehouses->defaultWarehouseId();
+        $today = $this->time->businessDate();
+
+        $rows = InventoryBatchBalance::query()
+            ->join('inventory_batches', 'inventory_batch_balances.inventory_batch_id', '=', 'inventory_batches.id')
+            ->join('product_variants', 'inventory_batch_balances.product_variant_id', '=', 'product_variants.id')
+            ->join('products', 'product_variants.product_id', '=', 'products.id')
+            ->where('inventory_batch_balances.warehouse_id', $warehouseId)
+            ->whereIn('inventory_batch_balances.product_variant_unit_id', $unitIds)
+            ->whereColumn('inventory_batch_balances.on_hand_quantity', '>', 'inventory_batch_balances.reserved_quantity')
+            ->where('inventory_batches.status', BatchStatus::ACTIVE->value)
+            ->where(function ($q) use ($today): void {
+                $q->whereNull('inventory_batches.expires_on')
+                    ->orWhereRaw(
+                        'inventory_batches.expires_on >= DATE_ADD(?, INTERVAL COALESCE(products.min_shelf_life_days, 0) DAY)',
+                        [$today],
+                    );
+            })
+            ->groupBy('inventory_batch_balances.product_variant_unit_id')
+            ->selectRaw('inventory_batch_balances.product_variant_unit_id as unit_id, SUM(inventory_batch_balances.on_hand_quantity - inventory_batch_balances.reserved_quantity) as sellable_qty')
+            ->get();
+
+        foreach ($rows as $row) {
+            /** @var object{unit_id: int|string, sellable_qty: int|string} $row */
+            $result[(int) $row->unit_id] = max(0, (int) $row->sellable_qty);
+        }
+
+        return $result;
     }
 
     /**

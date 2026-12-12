@@ -11,6 +11,41 @@ setupAjax();
 $(function () {
     const $body = $('body');
 
+    // ----- Toast helper (non-intrusive feedback for AJAX cart errors/actions) -----
+    function showToast(message, type = 'info') {
+        const $stack = $('[data-toast-stack]');
+        if (!$stack.length || !message) return;
+
+        const $toast = $('<div>', {
+            class: `toast toast--${type}`,
+            role: 'status',
+            text: message,
+        });
+
+        $stack.append($toast);
+        window.setTimeout(function () {
+            $toast.addClass('is-leaving');
+            window.setTimeout(function () {
+                $toast.remove();
+            }, 220);
+        }, 3600);
+    }
+
+    function extractErrorMessage(xhr, fallback) {
+        if (xhr && xhr.responseJSON) {
+            if (typeof xhr.responseJSON.message === 'string' && xhr.responseJSON.message !== '') {
+                return xhr.responseJSON.message;
+            }
+            if (xhr.responseJSON.errors) {
+                const firstKey = Object.keys(xhr.responseJSON.errors)[0];
+                if (firstKey && Array.isArray(xhr.responseJSON.errors[firstKey])) {
+                    return xhr.responseJSON.errors[firstKey][0];
+                }
+            }
+        }
+        return fallback;
+    }
+
     // ----- Modal component: <x-storefront.modal id="..."> -----
     function openModal($modal) {
         $modal.addClass('is-open').attr('aria-hidden', 'false');
@@ -21,7 +56,7 @@ $(function () {
     function closeModal($modal) {
         $modal.removeClass('is-open').attr('aria-hidden', 'true');
 
-        if (!$('.modal.is-open').length) {
+        if (!$('.modal.is-open').length && !$('.mini-cart.is-open').length) {
             $body.removeClass('has-modal');
         }
     }
@@ -35,14 +70,6 @@ $(function () {
         closeModal($(this).closest('.modal'));
     });
 
-    $(document).on('keydown', function (event) {
-        if (event.key === 'Escape') {
-            $('.modal.is-open').each(function () {
-                closeModal($(this));
-            });
-        }
-    });
-
     // ----- Dismissible alerts -----
     $(document).on('click', '[data-alert-close]', function () {
         $(this).closest('.alert').remove();
@@ -52,5 +79,267 @@ $(function () {
     $('[data-nav-toggle]').on('click', function () {
         const open = $('.nav').toggleClass('is-open').hasClass('is-open');
         $(this).attr('aria-expanded', String(open));
+    });
+
+    // ----- Header Mini Cart Drawer (Phase C) -----
+    const $miniCart = $('[data-mini-cart]');
+    const $miniCartBody = $('[data-mini-cart-body]');
+    const miniCartUrl = $miniCart.attr('data-mini-cart-url') || '';
+
+    function syncCartChrome(res) {
+        if (!res || !res.data) return;
+        const totalQty = typeof res.data.totalQuantity === 'number' ? res.data.totalQuantity : 0;
+        const subtotalFmt = res.data.subtotal_formatted || '0 ₫';
+
+        $('[data-cart-count]').text(String(totalQty));
+        $('[data-mini-cart-count]').text(String(totalQty));
+        $('[data-cart-total]').text(subtotalFmt);
+
+        if (typeof res.html === 'string') {
+            $miniCartBody.html(res.html);
+        }
+    }
+
+    function openMiniCart(shouldFetch = true) {
+        if (!$miniCart.length) return;
+        $miniCart.addClass('is-open').attr('aria-hidden', 'false');
+        $('[data-mini-cart-trigger]').attr('aria-expanded', 'true');
+        $body.addClass('has-modal');
+
+        if (shouldFetch && miniCartUrl) {
+            fetchMiniCart();
+        }
+    }
+
+    function closeMiniCart() {
+        if (!$miniCart.length) return;
+        $miniCart.removeClass('is-open').attr('aria-hidden', 'true');
+        $('[data-mini-cart-trigger]').attr('aria-expanded', 'false');
+        if (!$('.modal.is-open').length) {
+            $body.removeClass('has-modal');
+        }
+    }
+
+    function fetchMiniCart() {
+        if (!miniCartUrl) return;
+        $miniCart.addClass('is-loading');
+        $.ajax({
+            url: miniCartUrl,
+            method: 'GET',
+            dataType: 'json',
+            headers: { Accept: 'application/json' },
+        })
+            .done(function (res) {
+                syncCartChrome(res);
+            })
+            .fail(function (xhr) {
+                showToast(extractErrorMessage(xhr, 'Không thể tải giỏ hàng lúc này.'), 'error');
+            })
+            .always(function () {
+                $miniCart.removeClass('is-loading');
+            });
+    }
+
+    $(document).on('click', '[data-mini-cart-trigger]', function (event) {
+        if (!$miniCart.length) return;
+        event.preventDefault();
+        openMiniCart(true);
+    });
+
+    $(document).on('click', '[data-mini-cart-close]', function () {
+        closeMiniCart();
+    });
+
+    $(document).on('keydown', function (event) {
+        if (event.key === 'Escape') {
+            $('.modal.is-open').each(function () {
+                closeModal($(this));
+            });
+            if ($miniCart.hasClass('is-open')) {
+                closeMiniCart();
+            }
+        }
+    });
+
+    // Hydrate header VND subtotal on load when cart already has items (keeps SSR O(1) queries).
+    if (miniCartUrl) {
+        const initialCount = parseInt($('[data-cart-count]').first().text() || '0', 10);
+        const initialTotalText = ($('[data-cart-total]').first().text() || '').trim();
+        if (initialCount > 0 && initialTotalText.indexOf('₫') === -1) {
+            $.ajax({
+                url: miniCartUrl,
+                method: 'GET',
+                dataType: 'json',
+                headers: { Accept: 'application/json' },
+            }).done(function (res) {
+                syncCartChrome(res);
+            });
+        }
+    }
+
+    // AJAX Add-to-Cart on product cards & product detail
+    $(document).on('submit', 'form.js-add-to-cart', function (event) {
+        if (!$miniCart.length) return;
+        event.preventDefault();
+
+        const $form = $(this);
+        const $submit = $form.find('[type="submit"]');
+        $submit.prop('disabled', true);
+
+        $.ajax({
+            url: $form.attr('action'),
+            method: ($form.attr('method') || 'POST').toUpperCase(),
+            data: $form.serialize(),
+            dataType: 'json',
+            headers: { Accept: 'application/json' },
+        })
+            .done(function (res) {
+                syncCartChrome(res);
+                openMiniCart(false);
+            })
+            .fail(function (xhr) {
+                showToast(extractErrorMessage(xhr, 'Không thể thêm sản phẩm vào giỏ hàng.'), 'error');
+            })
+            .always(function () {
+                $submit.prop('disabled', false);
+            });
+    });
+
+    // AJAX quantity update inside Mini Cart drawer
+    $(document).on('click', '[data-mini-cart-qty]', function () {
+        const $btn = $(this);
+        const url = $btn.attr('data-url');
+        const qty = parseInt($btn.attr('data-qty') || '0', 10);
+        if (!url) return;
+
+        $miniCart.addClass('is-loading');
+        $.ajax({
+            url,
+            method: 'PATCH',
+            data: { quantity: qty },
+            dataType: 'json',
+            headers: { Accept: 'application/json' },
+        })
+            .done(function (res) {
+                syncCartChrome(res);
+            })
+            .fail(function (xhr) {
+                showToast(extractErrorMessage(xhr, 'Không thể cập nhật số lượng.'), 'error');
+            })
+            .always(function () {
+                $miniCart.removeClass('is-loading');
+            });
+    });
+
+    // AJAX remove item inside Mini Cart drawer
+    $(document).on('click', '[data-mini-cart-remove]', function () {
+        const $btn = $(this);
+        const url = $btn.attr('data-url');
+        if (!url) return;
+
+        $miniCart.addClass('is-loading');
+        $.ajax({
+            url,
+            method: 'DELETE',
+            dataType: 'json',
+            headers: { Accept: 'application/json' },
+        })
+            .done(function (res) {
+                syncCartChrome(res);
+            })
+            .fail(function (xhr) {
+                showToast(extractErrorMessage(xhr, 'Không thể xóa sản phẩm khỏi giỏ hàng.'), 'error');
+            })
+            .always(function () {
+                $miniCart.removeClass('is-loading');
+            });
+    });
+
+    // ----- Quantity stepper (- 1 +) on Product Detail & Cart Page -----
+    $(document).on('click', '[data-qty-dec], [data-qty-inc]', function () {
+        const $btn = $(this);
+        const $stepper = $btn.closest('[data-qty-stepper]');
+        const $input = $stepper.find('input[type="number"]');
+        if (!$input.length) return;
+
+        const min = parseInt($input.attr('min') || '1', 10);
+        const maxAttr = $input.attr('max');
+        const max = maxAttr !== undefined && maxAttr !== '' ? parseInt(maxAttr, 10) : Infinity;
+        let current = parseInt($input.val() || String(min), 10);
+        if (Number.isNaN(current)) current = min;
+
+        const next = $btn.is('[data-qty-inc]')
+            ? Math.min(max, current + 1)
+            : Math.max(min, current - 1);
+
+        if (next !== current) {
+            $input.val(String(next));
+            if ($stepper.attr('data-auto-submit') === 'true') {
+                $stepper.closest('form').trigger('submit');
+            }
+        }
+    });
+
+    $(document).on('change', '[data-qty-stepper][data-auto-submit="true"] input[type="number"]', function () {
+        $(this).closest('form').trigger('submit');
+    });
+
+    // ----- Homepage Hero Slider (10s autoslide, smooth transition, pause on interaction) -----
+    $('[data-hero-slider]').each(function () {
+        const $slider = $(this);
+        const $slides = $slider.find('.hero-slider__slide');
+        const $dots = $slider.find('[data-slider-dot]');
+        const total = $slides.length;
+        if (total <= 1) return;
+
+        const intervalMs = Math.max(1000, parseInt($slider.attr('data-autoslide-ms') || '10000', 10));
+        let current = 0;
+        let timer = null;
+
+        function goTo(index) {
+            current = ((index % total) + total) % total;
+            $slides.each(function (i) {
+                const active = i === current;
+                $(this).toggleClass('is-active', active).attr('aria-hidden', String(!active));
+            });
+            $dots.each(function (i) {
+                const active = i === current;
+                $(this).toggleClass('is-active', active).attr('aria-selected', String(active));
+            });
+        }
+
+        function startTimer() {
+            stopTimer();
+            timer = window.setInterval(function () {
+                goTo(current + 1);
+            }, intervalMs);
+        }
+
+        function stopTimer() {
+            if (timer !== null) {
+                window.clearInterval(timer);
+                timer = null;
+            }
+        }
+
+        $slider.find('[data-slider-prev]').on('click', function () {
+            goTo(current - 1);
+            startTimer();
+        });
+
+        $slider.find('[data-slider-next]').on('click', function () {
+            goTo(current + 1);
+            startTimer();
+        });
+
+        $dots.on('click', function () {
+            goTo(parseInt($(this).attr('data-slider-dot') || '0', 10));
+            startTimer();
+        });
+
+        $slider.on('mouseenter focusin', stopTimer);
+        $slider.on('mouseleave focusout', startTimer);
+
+        startTimer();
     });
 });

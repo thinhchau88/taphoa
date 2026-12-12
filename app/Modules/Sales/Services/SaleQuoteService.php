@@ -94,11 +94,16 @@ final class SaleQuoteService
             }
 
             $lineAfterDiscount = $gross->subtract($manualDiscount);
-            $availability = $this->stockQuery->availability($unit->variantUnitId);
+            // Online checkout validates exact sellable availability up-front; POS retains aggregate pre-check
+            // and relies on StockAllocationService::issueImmediate() under lock to enforce FEFO/batch eligibility
+            // and raise inventory.insufficient_stock when only expired/blocked batches remain.
+            $sellableQuantity = $request->channel === OrderChannel::ONLINE
+                ? $this->stockQuery->sellableAvailability($unit->variantUnitId)
+                : $this->stockQuery->availability($unit->variantUnitId)->availableQuantity;
 
-            if ($availability->availableQuantity < $line->quantity) {
+            if ($sellableQuantity < $line->quantity) {
                 throw new BusinessException(
-                    "Sản phẩm {$unit->productName} ({$unit->unitName}) chỉ còn {$availability->availableQuantity} có thể bán, không đủ {$line->quantity}.",
+                    "Sản phẩm {$unit->productName} ({$unit->unitName}) chỉ còn {$sellableQuantity} có thể bán, không đủ {$line->quantity}.",
                     'sales.insufficient_stock',
                 );
             }
@@ -114,7 +119,7 @@ final class SaleQuoteService
                 'unitPrice' => $unitPrice,
                 'discount' => $manualDiscount,
                 'lineAfterDiscount' => $lineAfterDiscount,
-                'availableQuantity' => $availability->availableQuantity,
+                'availableQuantity' => $sellableQuantity,
             ];
         }
 

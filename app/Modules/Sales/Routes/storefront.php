@@ -17,6 +17,7 @@ Route::get('/san-pham/{slug}', [CatalogController::class, 'show'])->name('produc
 Route::get('/khuyen-mai', [CatalogController::class, 'promotions'])->name('promotions.index');
 
 Route::get('/gio-hang', [CartController::class, 'index'])->name('cart.index');
+Route::get('/gio-hang/mini', [CartController::class, 'mini'])->name('cart.mini');
 Route::post('/gio-hang/them', [CartController::class, 'addItem'])->name('cart.items.add');
 Route::patch('/gio-hang/cap-nhat/{variantUnitId}', [CartController::class, 'updateItem'])->name('cart.items.update');
 Route::delete('/gio-hang/xoa/{variantUnitId}', [CartController::class, 'removeItem'])->name('cart.items.remove');

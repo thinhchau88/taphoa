@@ -673,13 +673,18 @@ final class StockAllocationService implements StockAllocator
     {
         return InventoryBatchBalance::query()
             ->join('inventory_batches', 'inventory_batch_balances.inventory_batch_id', '=', 'inventory_batches.id')
+            ->join('product_variants', 'inventory_batch_balances.product_variant_id', '=', 'product_variants.id')
+            ->join('products', 'product_variants.product_id', '=', 'products.id')
             ->where('inventory_batch_balances.warehouse_id', $warehouseId)
             ->where('inventory_batch_balances.product_variant_unit_id', $unitId)
             ->whereColumn('inventory_batch_balances.on_hand_quantity', '>', 'inventory_batch_balances.reserved_quantity')
             ->where('inventory_batches.status', BatchStatus::ACTIVE->value)
             ->where(function ($q) use ($today): void {
                 $q->whereNull('inventory_batches.expires_on')
-                    ->orWhere('inventory_batches.expires_on', '>=', $today);
+                    ->orWhereRaw(
+                        'inventory_batches.expires_on >= DATE_ADD(?, INTERVAL COALESCE(products.min_shelf_life_days, 0) DAY)',
+                        [$today],
+                    );
             })
             ->orderByRaw('CASE WHEN inventory_batches.expires_on IS NULL THEN 1 ELSE 0 END ASC')
             ->orderBy('inventory_batches.expires_on')

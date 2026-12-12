@@ -1,75 +1,208 @@
 <x-layouts.storefront title="Trang chủ" description="Cửa hàng tạp hóa trực tuyến - hàng chính hãng, giá tốt mỗi ngày.">
-    {{-- Main Slider --}}
+    {{-- Single Top Homepage Slider (image-only, 10s autoslide, internal relative links, no text/CTA overlays) --}}
     @if (count($sliders) > 0)
-        <section class="panel" style="margin-bottom: 28px; background: linear-gradient(135deg, var(--color-primary) 0%, #09696e 100%); color: #fff; padding: 36px 32px; border-radius: var(--radius);">
-            <div style="display: grid; gap: 20px;">
+        @php($mediaDisk = Storage::disk(config('filesystems.media_disk', 'public')))
+        <section
+            class="hero-slider"
+            data-hero-slider
+            data-autoslide-ms="10000"
+            aria-label="Slider trang chủ"
+        >
+            <div class="hero-slider__track">
                 @foreach ($sliders as $index => $slide)
-                    <div class="hero-slide" data-slide="{{ $index }}" style="{{ $index === 0 ? '' : 'display: none;' }}">
-                        @if ($slide->imagePath)
-                            <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($slide->imagePath) }}" alt="{{ $slide->title }}" style="float: right; max-height: 150px; max-width: 35%; border-radius: var(--radius-sm); margin-left: 16px;">
-                        @endif
-                        <h1 style="margin: 0 0 8px; font-size: 2rem; color: #fff;">{{ $slide->title }}</h1>
-                        @if ($slide->subtitle)
-                            <p style="margin: 0 0 18px; max-width: 640px; opacity: .92;">{{ $slide->subtitle }}</p>
-                        @endif
-                        @if ($slide->linkUrl)
-                            <a href="{{ $slide->linkUrl }}" class="btn btn--accent" style="background: var(--color-accent); color: #1f2d0a; font-weight: 600;">
-                                {{ $slide->buttonText ?: 'Xem ngay' }}
-                            </a>
-                        @endif
+                    @php($slideHref = $slide->linkUrl ?: '/san-pham')
+                    <div
+                        class="hero-slider__slide {{ $index === 0 ? 'is-active' : '' }}"
+                        data-slide-index="{{ $index }}"
+                        aria-hidden="{{ $index === 0 ? 'false' : 'true' }}"
+                    >
+                        <a href="{{ $slideHref }}" class="hero-slider__link" aria-label="{{ $slide->title }}">
+                            @if ($slide->imagePath)
+                                <img
+                                    src="{{ $mediaDisk->url($slide->imagePath) }}"
+                                    alt="{{ $slide->title }}"
+                                    class="hero-slider__img"
+                                    @if ($index > 0) loading="lazy" decoding="async" @endif
+                                >
+                            @else
+                                <span class="hero-slider__empty" role="img" aria-label="{{ $slide->title }}"></span>
+                            @endif
+                        </a>
                     </div>
+                @endforeach
+            </div>
+
+            @if (count($sliders) > 1)
+                <button type="button" class="hero-slider__nav hero-slider__nav--prev" data-slider-prev aria-label="Slide trước">
+                    <i class="ti ti-chevron-left" aria-hidden="true"></i>
+                </button>
+                <button type="button" class="hero-slider__nav hero-slider__nav--next" data-slider-next aria-label="Slide tiếp theo">
+                    <i class="ti ti-chevron-right" aria-hidden="true"></i>
+                </button>
+                <div class="hero-slider__dots" role="tablist" aria-label="Chọn slide">
+                    @foreach ($sliders as $index => $slide)
+                        <button
+                            type="button"
+                            class="hero-slider__dot {{ $index === 0 ? 'is-active' : '' }}"
+                            data-slider-dot="{{ $index }}"
+                            aria-label="Chuyển tới slide {{ $index + 1 }}"
+                            aria-selected="{{ $index === 0 ? 'true' : 'false' }}"
+                        ></button>
+                    @endforeach
+                </div>
+            @endif
+        </section>
+    @endif
+
+    {{-- Service Highlights Strip (4 items, matching reference design File 1) --}}
+    <section class="service-strip" aria-label="Cam kết dịch vụ">
+        <div class="service-strip__item">
+            <span class="service-strip__icon" aria-hidden="true"><i class="ti ti-truck-delivery"></i></span>
+            <div>
+                <div class="service-strip__title">Giao hàng nhanh</div>
+                <div class="service-strip__desc">Giao tận nơi trong ngày</div>
+            </div>
+        </div>
+        <div class="service-strip__item">
+            <span class="service-strip__icon" aria-hidden="true"><i class="ti ti-refresh"></i></span>
+            <div>
+                <div class="service-strip__title">Đổi trả dễ dàng</div>
+                <div class="service-strip__desc">Hỗ trợ đổi trả minh bạch</div>
+            </div>
+        </div>
+        <div class="service-strip__item">
+            <span class="service-strip__icon" aria-hidden="true"><i class="ti ti-shield-check"></i></span>
+            <div>
+                <div class="service-strip__title">Thanh toán an toàn</div>
+                <div class="service-strip__desc">COD, chuyển khoản, ví điện tử</div>
+            </div>
+        </div>
+        <div class="service-strip__item">
+            <span class="service-strip__icon" aria-hidden="true"><i class="ti ti-discount-check"></i></span>
+            <div>
+                <div class="service-strip__title">Hàng chính hãng</div>
+                <div class="service-strip__desc">Kiểm soát hạn sử dụng FEFO</div>
+            </div>
+        </div>
+    </section>
+
+    {{-- Featured Products --}}
+    @if (count($featuredProducts) > 0)
+        <section class="home-section">
+            <div class="section-head">
+                <h2 class="section-head__title">Sản phẩm nổi bật</h2>
+                <a href="{{ route('products.index', ['sort' => 'featured']) }}" class="section-head__link">
+                    Xem tất cả <i class="ti ti-arrow-right" aria-hidden="true"></i>
+                </a>
+            </div>
+            <div class="product-grid product-grid--5">
+                @foreach ($featuredProducts as $card)
+                    <x-storefront.product-card :card="$card" :is-in-stock="$card->isInStock" :show-stock-badge="true" />
                 @endforeach
             </div>
         </section>
     @endif
 
-    {{-- Promotional banner tiles (admin: Banner, position HOME_TILE) --}}
+    {{-- Promotional Banner Tiles (HOME_TILE, 3-column row) --}}
     @if (count($tileBanners) > 0)
-        <section class="home-banner-tiles" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-bottom: 32px;">
-            @foreach ($tileBanners as $banner)
-                <a href="{{ $banner->linkUrl ?: '#' }}" class="panel" style="display: block; padding: 18px; text-decoration: none; color: inherit; background: var(--color-surface-tint);">
-                    @if ($banner->imagePath)
-                        <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($banner->imagePath) }}" alt="{{ $banner->title }}" style="width: 100%; height: 140px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 10px;">
-                    @endif
-                    <div style="font-weight: 700;">{{ $banner->title }}</div>
-                    @if ($banner->subtitle)<div class="text-muted" style="font-size: 13px;">{{ $banner->subtitle }}</div>@endif
-                    @if ($banner->buttonText)<span style="color: var(--color-primary); font-weight: 600;">{{ $banner->buttonText }} <i class="ti ti-arrow-right"></i></span>@endif
-                </a>
-            @endforeach
-        </section>
-    @endif
-
-    {{-- Featured Categories --}}
-    @if (count($featuredCategories) > 0)
-        <section style="margin-bottom: 32px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-                <h2 style="margin: 0;">Danh mục nổi bật</h2>
-                <a href="{{ route('products.index') }}">Xem tất cả <i class="ti ti-arrow-right"></i></a>
-            </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px;">
-                @foreach ($featuredCategories as $cat)
-                    <a href="{{ route('products.index', ['category_id' => $cat->id]) }}" class="panel" style="padding: 16px; text-align: center; text-decoration: none; color: inherit;">
-                        <div style="font-size: 24px; color: var(--color-primary); margin-bottom: 6px;"><i class="ti ti-category"></i></div>
-                        <div style="font-weight: 600;">{{ $cat->name }}</div>
+        <section class="home-section" aria-label="Banner khuyến mãi">
+            <div class="banner-tiles">
+                @foreach ($tileBanners as $banner)
+                    <a href="{{ $banner->linkUrl ?: '/san-pham' }}" class="banner-tile">
+                        @if ($banner->imagePath)
+                            <img
+                                src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($banner->imagePath) }}"
+                                alt="{{ $banner->title }}"
+                                loading="lazy"
+                                decoding="async"
+                                class="banner-tile__img"
+                            >
+                        @endif
+                        <div class="banner-tile__body">
+                            <div class="banner-tile__title">{{ $banner->title }}</div>
+                            @if ($banner->subtitle)
+                                <div class="banner-tile__sub">{{ $banner->subtitle }}</div>
+                            @endif
+                            @if ($banner->buttonText)
+                                <span class="banner-tile__cta">{{ $banner->buttonText }} <i class="ti ti-arrow-right" aria-hidden="true"></i></span>
+                            @endif
+                        </div>
                     </a>
                 @endforeach
             </div>
         </section>
     @endif
 
+    {{-- Featured Categories --}}
+    @if (count($featuredCategories) > 0)
+        <section class="home-section">
+            <div class="section-head">
+                <h2 class="section-head__title">Danh mục nổi bật</h2>
+                <a href="{{ route('products.index') }}" class="section-head__link">
+                    Xem tất cả <i class="ti ti-arrow-right" aria-hidden="true"></i>
+                </a>
+            </div>
+            <div class="category-strip">
+                @foreach ($featuredCategories as $cat)
+                    <a href="{{ route('products.index', ['category_id' => $cat->id]) }}" class="category-tile">
+                        <span class="category-tile__icon" aria-hidden="true">
+                            @if ($cat->imagePath)
+                                <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($cat->imagePath) }}" alt="{{ $cat->name }}" loading="lazy" decoding="async">
+                            @else
+                                <i class="ti ti-category"></i>
+                            @endif
+                        </span>
+                        <span class="category-tile__name">{{ $cat->name }}</span>
+                    </a>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    {{-- Wide Banner (HOME_WIDE) --}}
+    @if (count($wideBanners) > 0)
+        <section class="home-section" aria-label="Banner nổi bật">
+            @foreach ($wideBanners as $banner)
+                <a href="{{ $banner->linkUrl ?: '/san-pham' }}" class="banner-wide">
+                    @if ($banner->imagePath)
+                        <img
+                            src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($banner->imagePath) }}"
+                            alt="{{ $banner->title }}"
+                            loading="lazy"
+                            decoding="async"
+                            class="banner-wide__img"
+                        >
+                    @endif
+                    <div class="banner-wide__content">
+                        <div class="banner-wide__title">{{ $banner->title }}</div>
+                        @if ($banner->subtitle)
+                            <div class="banner-wide__sub">{{ $banner->subtitle }}</div>
+                        @endif
+                        @if ($banner->buttonText)
+                            <span class="btn btn--primary">{{ $banner->buttonText }}</span>
+                        @endif
+                    </div>
+                </a>
+            @endforeach
+        </section>
+    @endif
+
     {{-- Active Promotions --}}
     @if (count($promotions) > 0)
-        <section style="margin-bottom: 32px;">
-            <h2 style="margin-bottom: 14px;">Khuyến mãi đang diễn ra</h2>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px;">
+        <section class="home-section">
+            <div class="section-head">
+                <h2 class="section-head__title">Khuyến mãi đang diễn ra</h2>
+                <a href="{{ route('promotions.index') }}" class="section-head__link">Xem tất cả</a>
+            </div>
+            <div class="promo-grid">
                 @foreach ($promotions as $promo)
-                    <div class="panel" style="background: var(--color-surface-tint); border-color: var(--color-accent);">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                            <span style="font-weight: 700; color: var(--color-primary);">{{ $promo->name }}</span>
-                            <code style="background: #fff; padding: 2px 8px; border-radius: 4px; font-weight: 700;">{{ $promo->code }}</code>
+                    <div class="promo-card">
+                        <div class="promo-card__head">
+                            <span class="promo-card__name">{{ $promo->name }}</span>
+                            <code class="promo-card__code">{{ $promo->code }}</code>
                         </div>
                         @if ($promo->description)
-                            <div class="text-muted" style="font-size: 13px;">{{ $promo->description }}</div>
+                            <div class="text-muted promo-card__desc">{{ $promo->description }}</div>
                         @endif
                     </div>
                 @endforeach
@@ -77,69 +210,13 @@
         </section>
     @endif
 
-    {{-- Featured Products --}}
-    @if (count($featuredProducts) > 0)
-        <section style="margin-bottom: 32px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-                <h2 style="margin: 0;">Sản phẩm nổi bật</h2>
-                <a href="{{ route('products.index', ['sort' => 'featured']) }}">Xem thêm</a>
-            </div>
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px;">
-                @foreach ($featuredProducts as $card)
-                    <article class="panel" style="display: flex; flex-direction: column; justify-content: space-between; padding: 14px;">
-                        <div>
-                            @if ($card->product->primaryImagePath())
-                                <a href="{{ route('products.show', $card->product->slug) }}" style="display: block; margin-bottom: 10px; border-radius: var(--radius-sm); overflow: hidden; background: var(--color-surface-soft); aspect-ratio: 1 / 1;">
-                                    <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($card->product->primaryImagePath()) }}" alt="{{ $card->product->name }}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;">
-                                </a>
-                            @endif
-                            <a href="{{ route('products.show', $card->product->slug) }}" style="display: block; font-weight: 600; margin-bottom: 6px;">
-                                {{ $card->product->name }}
-                            </a>
-                            <div class="text-muted" style="font-size: 13px; margin-bottom: 10px;">{{ $card->product->categoryName }}</div>
-                        </div>
-                        <div>
-                            <div class="price" style="margin-bottom: 10px;">
-                                @if ($card->price->found && $card->price->unitPrice)
-                                    {{ $card->price->unitPrice->format() }}
-                                @else
-                                    <span class="text-muted" style="font-size: 14px;">Liên hệ</span>
-                                @endif
-                            </div>
-                            @if ($card->defaultVariantUnitId && $card->price->found)
-                                <form method="POST" action="{{ route('cart.items.add') }}" class="js-add-to-cart">
-                                    @csrf
-                                    <input type="hidden" name="variant_unit_id" value="{{ $card->defaultVariantUnitId }}">
-                                    <input type="hidden" name="quantity" value="1">
-                                    <x-storefront.button type="submit" variant="primary" style="width: 100%;">Thêm vào giỏ</x-storefront.button>
-                                </form>
-                            @endif
-                        </div>
-                    </article>
-                @endforeach
-            </div>
-        </section>
-    @endif
-
-    {{-- Wide banner (admin: Banner, position HOME_WIDE) --}}
-    @foreach ($wideBanners as $banner)
-        <section style="margin-bottom: 32px;">
-            <a href="{{ $banner->linkUrl ?: '#' }}" class="panel" style="display: block; padding: 24px; text-decoration: none; color: inherit; background: var(--color-surface-tint);">
-                @if ($banner->imagePath)
-                    <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($banner->imagePath) }}" alt="{{ $banner->title }}" loading="lazy" decoding="async" style="width: 100%; max-height: 220px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 12px;">
-                @endif
-                <div style="font-size: 1.25rem; font-weight: 700;">{{ $banner->title }}</div>
-                @if ($banner->subtitle)<div class="text-muted">{{ $banner->subtitle }}</div>@endif
-                @if ($banner->buttonText)<span style="color: var(--color-primary); font-weight: 600;">{{ $banner->buttonText }} <i class="ti ti-arrow-right"></i></span>@endif
-            </a>
-        </section>
-    @endforeach
-
     {{-- Latest Products --}}
-    <section>
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
-            <h2 style="margin: 0;">Sản phẩm mới nhất</h2>
-            <a href="{{ route('products.index') }}">Tất cả sản phẩm</a>
+    <section class="home-section">
+        <div class="section-head">
+            <h2 class="section-head__title">Sản phẩm mới nhất</h2>
+            <a href="{{ route('products.index') }}" class="section-head__link">
+                Tất cả sản phẩm <i class="ti ti-arrow-right" aria-hidden="true"></i>
+            </a>
         </div>
         @if (count($latestProducts) === 0)
             <div class="empty-state">
@@ -147,38 +224,9 @@
                 <p class="text-muted">Chưa có sản phẩm nào được mở bán.</p>
             </div>
         @else
-            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px;">
+            <div class="product-grid product-grid--5">
                 @foreach ($latestProducts as $card)
-                    <article class="panel" style="display: flex; flex-direction: column; justify-content: space-between; padding: 14px;">
-                        <div>
-                            @if ($card->product->primaryImagePath())
-                                <a href="{{ route('products.show', $card->product->slug) }}" style="display: block; margin-bottom: 10px; border-radius: var(--radius-sm); overflow: hidden; background: var(--color-surface-soft); aspect-ratio: 1 / 1;">
-                                    <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($card->product->primaryImagePath()) }}" alt="{{ $card->product->name }}" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;">
-                                </a>
-                            @endif
-                            <a href="{{ route('products.show', $card->product->slug) }}" style="display: block; font-weight: 600; margin-bottom: 6px;">
-                                {{ $card->product->name }}
-                            </a>
-                            <div class="text-muted" style="font-size: 13px; margin-bottom: 10px;">{{ $card->product->categoryName }}</div>
-                        </div>
-                        <div>
-                            <div class="price" style="margin-bottom: 10px;">
-                                @if ($card->price->found && $card->price->unitPrice)
-                                    {{ $card->price->unitPrice->format() }}
-                                @else
-                                    <span class="text-muted" style="font-size: 14px;">Liên hệ</span>
-                                @endif
-                            </div>
-                            @if ($card->defaultVariantUnitId && $card->price->found)
-                                <form method="POST" action="{{ route('cart.items.add') }}" class="js-add-to-cart">
-                                    @csrf
-                                    <input type="hidden" name="variant_unit_id" value="{{ $card->defaultVariantUnitId }}">
-                                    <input type="hidden" name="quantity" value="1">
-                                    <x-storefront.button type="submit" variant="primary" style="width: 100%;">Thêm vào giỏ</x-storefront.button>
-                                </form>
-                            @endif
-                        </div>
-                    </article>
+                    <x-storefront.product-card :card="$card" :is-in-stock="$card->isInStock" :show-stock-badge="true" />
                 @endforeach
             </div>
         @endif

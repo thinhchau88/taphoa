@@ -6,7 +6,7 @@
         </x-layouts.storefront>
     $store is provided by the Setting module (store name, phone, announcement...).
 --}}
-@props(['title' => null, 'breadcrumbs' => [], 'description' => null, 'canonical' => null])
+@props(['title' => null, 'breadcrumbs' => [], 'description' => null, 'canonical' => null, 'headerCartSubtotal' => null])
 
 @php
     $storeName = $store['name'] ?? config('app.name');
@@ -84,14 +84,38 @@
                 <a class="icon-btn icon-btn--accent {{ $accountHref === '#' ? 'is-disabled' : '' }}" href="{{ $accountHref }}" aria-label="{{ $customerLoggedIn ? 'Tài khoản của tôi' : 'Đăng nhập' }}">
                     <i class="ti ti-user" aria-hidden="true"></i>
                 </a>
-                <a class="icon-btn {{ Route::has('cart.index') ? '' : 'is-disabled' }}" href="{{ Route::has('cart.index') ? route('cart.index') : '#' }}" aria-label="Giỏ hàng">
+                @php
+                    $cartCountVal = (int) ($headerCartCount ?? 0);
+                    $cartSummaryLabel = $headerCartSubtotal
+                        ?? ($cartCountVal === 0 ? '0 ₫' : $cartCountVal.' sản phẩm');
+                @endphp
+                <a
+                    class="icon-btn {{ Route::has('cart.index') ? '' : 'is-disabled' }}"
+                    href="{{ Route::has('cart.index') ? route('cart.index') : '#' }}"
+                    @if (Route::has('cart.mini'))
+                        data-mini-cart-trigger
+                        data-mini-cart-url="{{ route('cart.mini') }}"
+                        aria-controls="mini-cart-drawer"
+                        aria-expanded="false"
+                    @endif
+                    aria-label="Giỏ hàng"
+                >
                     <i class="ti ti-shopping-cart" aria-hidden="true"></i>
-                    <span class="icon-btn__count" data-cart-count>{{ $headerCartCount ?? 0 }}</span>
+                    <span class="icon-btn__count" data-cart-count>{{ $cartCountVal }}</span>
                 </a>
-                <div class="cart-summary" aria-hidden="true">
-                    <div class="cart-summary__total" data-cart-total>{{ $headerCartCount ?? 0 }} sản phẩm</div>
-                    <div class="cart-summary__label">Giỏ hàng</div>
-                </div>
+                <button
+                    type="button"
+                    class="cart-summary"
+                    @if (Route::has('cart.mini'))
+                        data-mini-cart-trigger
+                        data-mini-cart-url="{{ route('cart.mini') }}"
+                        aria-controls="mini-cart-drawer"
+                        aria-expanded="false"
+                    @endif
+                >
+                    <span class="cart-summary__total" data-cart-total>{{ $cartSummaryLabel }}</span>
+                    <span class="cart-summary__label">Giỏ hàng</span>
+                </button>
                 <button class="icon-btn nav-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="primary-nav" aria-label="Mở menu">
                     <i class="ti ti-menu-2" aria-hidden="true"></i>
                 </button>
@@ -112,7 +136,16 @@
                     </li>
                 @endforeach
             </ul>
-            {{ $navExtra ?? '' }}
+            <div class="nav__extra">
+                @if (Route::has('promotions.index'))
+                    <a class="nav__sale" href="{{ route('promotions.index') }}">
+                        <i class="ti ti-percentage" aria-hidden="true"></i>
+                        <span>Ưu đãi hôm nay</span>
+                        <span class="badge badge--sale">SALE</span>
+                    </a>
+                @endif
+                {{ $navExtra ?? '' }}
+            </div>
         </div>
     </nav>
 
@@ -171,6 +204,28 @@
             </div>
         </div>
     </footer>
+
+    @if (Route::has('cart.mini'))
+        <div class="mini-cart" id="mini-cart-drawer" data-mini-cart data-mini-cart-url="{{ route('cart.mini') }}" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="mini-cart-title">
+            <div class="mini-cart__backdrop" data-mini-cart-close></div>
+            <aside class="mini-cart__panel">
+                <header class="mini-cart__header">
+                    <h2 class="mini-cart__title" id="mini-cart-title">
+                        Giỏ hàng của bạn
+                        <span class="badge badge--muted" data-mini-cart-count>{{ $cartCountVal }}</span>
+                    </h2>
+                    <button type="button" class="mini-cart__close" data-mini-cart-close aria-label="Đóng giỏ hàng">
+                        <i class="ti ti-x" aria-hidden="true"></i>
+                    </button>
+                </header>
+                <div class="mini-cart__body" data-mini-cart-body>
+                    <div class="mini-cart__loading">Đang tải giỏ hàng...</div>
+                </div>
+            </aside>
+        </div>
+    @endif
+
+    <div class="toast-stack" data-toast-stack aria-live="polite" aria-atomic="true"></div>
 
     @stack('modals')
     @stack('scripts')
