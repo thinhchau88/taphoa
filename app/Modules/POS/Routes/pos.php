@@ -51,6 +51,14 @@ Route::middleware(['auth:admin', 'active.account'])->group(function (): void {
         ->middleware('permission:pos.sell')
         ->name('checkout');
 
+    Route::get('/stock-conversions/options', [PosController::class, 'conversionOptions'])
+        ->middleware(['permission:inventory.convert', 'throttle:120,1'])
+        ->name('stock-conversions.options');
+
+    Route::post('/stock-conversions', [PosController::class, 'convertStock'])
+        ->middleware('permission:inventory.convert')
+        ->name('stock-conversions.store');
+
     Route::get('/orders', [PosOrderController::class, 'index'])
         ->middleware('permission:pos.sell')
         ->name('orders.index');

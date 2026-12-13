@@ -99,7 +99,7 @@ Quyền báo cáo đặc biệt: báo cáo tài chính cần `report.financial`,
 1. **Thêm** sản phẩm: danh mục (bắt buộc), thương hiệu, tên, mô tả, **loại** (Đơn giản / Có biến thể), SKU, mã vạch, **Đơn vị cơ sở**, trọng lượng, **theo dõi hạn dùng**, số ngày hạn tối thiểu, số ngày cảnh báo cận hạn, cho phép đổi trả, **trạng thái** (Nháp / Đang bán / Ngừng bán), nổi bật, SEO, ảnh (tối đa 2 MB mỗi ảnh).
 2. Chỉ sản phẩm ở trạng thái **Đang bán** (ACTIVE) mới hiện trên website và POS.
 3. Trong trang sửa: **Thêm biến thể thủ công** (SKU duy nhất, tên, mã vạch) hoặc tạo biến thể hàng loạt từ thuộc tính; xóa biến thể (phải còn ít nhất một); xóa ảnh.
-4. Mỗi biến thể có các **đơn vị bán** kèm hệ số quy đổi (ví dụ Thùng x24) và mã vạch riêng. Tồn kho tách theo từng đơn vị đóng gói, không tự quy đổi.
+4. Mỗi biến thể có khu vực **Đơn vị tính & Đóng gói bán hàng**: thêm đơn vị đóng gói mới (ví dụ Lốc 6 x6, Thùng 24 x24), đặt SKU/mã vạch riêng, bật/tắt kênh bán (Online, POS, Nhập mua) và trạng thái hoạt động. Hệ số quy đổi tự động khóa khi đơn vị đã phát sinh lịch sử kho hoặc đơn hàng. Tồn kho tách độc lập theo từng đơn vị đóng gói, không tự quy đổi ngầm.
 5. Sau khi tạo sản phẩm, vào **Bảng giá** để nhập giá cho từng đơn vị bán, và **Nhập hàng** để có tồn.
 
 **Thuộc tính** (xem: `products.view`; tạo: `products.create`; sửa giá trị: `products.update`): thuộc tính như Màu sắc, Dung tích; kiểu SELECT/TEXT/NUMBER; đánh dấu thuộc tính **dùng tạo biến thể**, **lọc được** (hiện bộ lọc trên website), **hiển thị**. Thêm hoặc xóa giá trị cho từng thuộc tính.
@@ -126,7 +126,7 @@ Quyền báo cáo đặc biệt: báo cáo tài chính cần `report.financial`,
 
 **Cảnh báo kho** (`inventory.view`): hai bảng **Hàng sắp hết** và **Lô hết hạn & cận hạn**. Hiện ngưỡng cố định 10 đơn vị và 30 ngày (xem phần 6). Mỗi sáng 06:00 hệ thống còn gửi email tổng hợp nếu đã bật thông báo.
 
-**Chuyển đổi đơn vị**: menu hiển thị mờ, **chưa có màn hình** (xem phần 7).
+**Chuyển đổi đơn vị** (`inventory.convert`): tách lẻ hoặc gộp đơn vị đóng gói (ví dụ mở `1 Thùng 24 → 24 Chai` hoặc gộp `24 Chai → 1 Thùng 24`) trong **cùng một lô đang hoạt động**. Hệ thống tự gợi ý lô hết hạn sớm nhất (**FEFO**), kiểm tra chia hết nguyên, bảo toàn 100% đơn vị cơ sở và giá vốn đến từng đồng, ghi 2 dòng sổ kho (`CONVERT_OUT` / `CONVERT_IN`). Chứng từ là bất biến (append-only); nếu nhập nhầm và số dư đơn vị đích chưa phát sinh giao dịch nào tiếp theo, có thể bấm **Tạo phiếu hủy ngược** ngay trong chi tiết phiếu để hoàn nguyên chính xác tồn kho và giá vốn gốc.
 
 **Nhà cung cấp** (xem: `purchase.view`; sửa: `purchase.manage`): mã `NCC-...` tự sinh, tên, người liên hệ, điện thoại, email, mã số thuế, địa chỉ. Nhà cung cấp đã có đơn mua thì không xóa được, chỉ ngừng hoạt động.
 
@@ -221,7 +221,7 @@ Khóa API cổng thanh toán và mật khẩu email nằm trong tệp môi trư�
 | "Chỉ đơn giao hàng mới chuyển sang Đang giao hàng" | Đơn nhận tại cửa hàng | Chuyển thẳng sang Đã giao hàng hoặc Hoàn tất |
 | Giao dịch CSV bị bỏ qua | Trùng mã giao dịch, tiền ra, hoặc dòng lỗi | Xem danh sách dòng lỗi sau khi nhập |
 | Chuyển khoản "Chưa khớp" | Sai nội dung, sai số tiền, khớp nhiều đơn, đơn đã hủy hoặc đã trả đủ | Chọn đúng đơn thủ công hoặc Từ chối |
-| Đơn không còn đủ hàng lúc xuất | Tồn của đúng đơn vị đóng gói không đủ | Nhập thêm hàng hoặc điều chỉnh kho |
+| Đơn không còn đủ hàng lúc xuất | Tồn của đúng đơn vị đóng gói không đủ | Nhập thêm hàng, điều chỉnh kho, hoặc dùng **Chuyển đổi đơn vị** nếu còn hàng ở đơn vị đóng gói khác cùng sản phẩm |
 | Phiếu nhập báo trùng số lô khác hạn | Cùng số lô nhưng hạn dùng khác | Dùng số lô khác hoặc sửa hạn dùng |
 | Thông báo "Bỏ qua (chưa cấu hình)" | Chưa có cấu hình email/Zalo | Cấu hình kênh rồi bật trong Cài đặt |
 | Thông báo Thất bại | Lỗi nhà cung cấp | Bấm **Gửi lại**; kiểm tra hàng đợi (queue worker) đang chạy |
@@ -236,13 +236,11 @@ Khóa API cổng thanh toán và mật khẩu email nằm trong tệp môi trư�
 ## 7. Chưa có
 
 - **Đổi/trả hàng**: không có phiếu trả, không có màn hình hoàn hàng về kho. Hiện chỉ hủy đơn (có hoàn tiền) và điều chỉnh kho thủ công.
-- **Chuyển đổi đơn vị tồn kho** (ví dụ mở thùng thành chai): có quyền `inventory.convert` nhưng chưa có màn hình; mục menu hiển thị mờ.
-- **Thêm đơn vị đóng gói** (thùng, lốc) cho biến thể: màn hình sản phẩm chỉ tạo đơn vị cơ sở và hiện danh sách đơn vị; chưa có biểu mẫu thêm đơn vị đóng gói mới.
 - **Ca làm việc / chốt ca, giữ hóa đơn tạm** ở POS.
 - **Tự động nhận sao kê ngân hàng**: chỉ nhập tay hoặc CSV.
 - **Admin tạo đơn qua điện thoại**.
 - **Khách tự trả nợ trên website**, khách tự xin lên giá sỉ.
 - **Xóa nợ khó đòi** (quyền có nhưng chưa có màn hình).
-- **Danh sách yêu thích, đánh giá sản phẩm**.
+- **Đánh giá sản phẩm**.
 - **Khôi phục mật khẩu khách bằng OTP** điện thoại hoặc Zalo.
 - **Ô nhập mã khuyến mãi** ở POS.

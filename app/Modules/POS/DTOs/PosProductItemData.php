@@ -20,5 +20,7 @@ final readonly class PosProductItemData
         public int $availableQuantity,
         public ?string $unitPrice,
         public bool $hasPrice,
+        public int $conversionFactor = 1,
+        public bool $hasConvertibleStock = false,
     ) {}
 }

@@ -101,10 +101,7 @@ final class StockAllocationService implements StockAllocator
                 $totalAvailable = $candidates->sum(fn (InventoryBatchBalance $b): int => $b->availableQuantity());
 
                 if ($totalAvailable < $needed) {
-                    throw new BusinessException(
-                        "Không đủ tồn kho khả dụng cho đơn vị #{$unitId} (cần {$needed}, còn {$totalAvailable}).",
-                        'inventory.insufficient_stock',
-                    );
+                    $this->throwInsufficientStock($warehouseId, $unitId, $needed, $totalAvailable, $today);
                 }
 
                 $remaining = $needed;
@@ -430,10 +427,7 @@ final class StockAllocationService implements StockAllocator
                 $totalAvailable = $candidates->sum(fn (InventoryBatchBalance $b): int => $b->availableQuantity());
 
                 if ($totalAvailable < $needed) {
-                    throw new BusinessException(
-                        "Không đủ tồn kho khả dụng cho đơn vị #{$unitId} (cần {$needed}, còn {$totalAvailable}).",
-                        'inventory.insufficient_stock',
-                    );
+                    $this->throwInsufficientStock($warehouseId, $unitId, $needed, $totalAvailable, $today);
                 }
 
                 $remaining = $needed;
@@ -632,17 +626,24 @@ final class StockAllocationService implements StockAllocator
      */
     private function lockStocksForLines(int $warehouseId, array $lines): array
     {
-        $unitIds = array_values(array_unique(array_map(fn (array $l): int => (int) $l['variant_unit_id'], $lines)));
+        /** @var array<int, int> $neededByUnit */
+        $neededByUnit = [];
+        foreach ($lines as $l) {
+            $uid = (int) $l['variant_unit_id'];
+            $neededByUnit[$uid] = ($neededByUnit[$uid] ?? 0) + max(1, (int) $l['quantity']);
+        }
+        $unitIds = array_keys($neededByUnit);
         sort($unitIds);
 
-        return $this->lockStocksByUnitIds($warehouseId, $unitIds);
+        return $this->lockStocksByUnitIds($warehouseId, $unitIds, $neededByUnit);
     }
 
     /**
      * @param  list<int>  $unitIds
+     * @param  array<int, int>  $neededByUnit
      * @return array<int, InventoryStock>
      */
-    private function lockStocksByUnitIds(int $warehouseId, array $unitIds): array
+    private function lockStocksByUnitIds(int $warehouseId, array $unitIds, array $neededByUnit = []): array
     {
         $locked = [];
         foreach ($unitIds as $unitId) {
@@ -653,13 +654,100 @@ final class StockAllocationService implements StockAllocator
                 ->first();
 
             if ($stock === null) {
-                throw new BusinessException("Đơn vị sản phẩm #{$unitId} chưa có tồn kho.", 'inventory.insufficient_stock');
+                $this->throwInsufficientStock(
+                    warehouseId: $warehouseId,
+                    unitId: $unitId,
+                    needed: $neededByUnit[$unitId] ?? 1,
+                    available: 0,
+                    today: $this->time->businessDate(),
+                );
             }
 
             $locked[$unitId] = $stock;
         }
 
         return $locked;
+    }
+
+    private function throwInsufficientStock(int $warehouseId, int $unitId, int $needed, int $available, string $today): never
+    {
+        $meta = $this->db->table('product_variant_units as pvu')
+            ->join('units as u', 'u.id', '=', 'pvu.unit_id')
+            ->join('product_variants as pv', 'pv.id', '=', 'pvu.product_variant_id')
+            ->join('products as p', 'p.id', '=', 'pv.product_id')
+            ->where('pvu.id', $unitId)
+            ->select([
+                'pvu.product_variant_id as variant_id',
+                'pvu.conversion_factor',
+                'u.name as unit_name',
+                'p.name as product_name',
+                'p.min_shelf_life_days',
+            ])
+            ->first();
+
+        $unitLabel = $meta !== null ? (string) $meta->unit_name : "#{$unitId}";
+        $alternatives = [];
+        $altParts = [];
+
+        if ($meta !== null) {
+            $variantId = (int) $meta->variant_id;
+            $minShelfLifeDays = (int) ($meta->min_shelf_life_days ?? 0);
+            $minExpiryDate = $minShelfLifeDays > 0
+                ? CarbonImmutable::parse($today)->addDays($minShelfLifeDays)->toDateString()
+                : $today;
+
+            $altRows = $this->db->table('inventory_batch_balances as b')
+                ->join('inventory_batches as ib', 'ib.id', '=', 'b.inventory_batch_id')
+                ->join('product_variant_units as pvu', 'pvu.id', '=', 'b.product_variant_unit_id')
+                ->join('units as u', 'u.id', '=', 'pvu.unit_id')
+                ->where('b.warehouse_id', $warehouseId)
+                ->where('b.product_variant_id', $variantId)
+                ->where('b.product_variant_unit_id', '<>', $unitId)
+                ->whereColumn('b.on_hand_quantity', '>', 'b.reserved_quantity')
+                ->where('ib.status', BatchStatus::ACTIVE->value)
+                ->where(function ($q) use ($minExpiryDate): void {
+                    $q->whereNull('ib.expires_on')
+                        ->orWhere('ib.expires_on', '>=', $minExpiryDate);
+                })
+                ->groupBy('b.product_variant_unit_id', 'u.name', 'pvu.conversion_factor')
+                ->orderByDesc('pvu.conversion_factor')
+                ->orderBy('b.product_variant_unit_id')
+                ->selectRaw('b.product_variant_unit_id as unit_id, u.name as unit_name, pvu.conversion_factor, SUM(b.on_hand_quantity - b.reserved_quantity) as sellable_qty')
+                ->get();
+
+            foreach ($altRows as $alt) {
+                $qty = max(0, (int) $alt->sellable_qty);
+                if ($qty <= 0) {
+                    continue;
+                }
+                $alternatives[] = [
+                    'variant_unit_id' => (int) $alt->unit_id,
+                    'unit_name' => (string) $alt->unit_name,
+                    'conversion_factor' => (int) $alt->conversion_factor,
+                    'sellable_quantity' => $qty,
+                ];
+                $altParts[] = "{$qty} {$alt->unit_name}";
+            }
+        }
+
+        $message = "Không đủ tồn kho khả dụng cho đơn vị {$unitLabel} (cần {$needed}, còn {$available}).";
+        if ($altParts !== []) {
+            $message .= ' Cùng sản phẩm ở đơn vị khác: '.implode(', ', $altParts).'.';
+        }
+
+        throw new BusinessException(
+            message: $message,
+            errorCode: 'inventory.insufficient_stock',
+            context: [
+                'variant_unit_id' => $unitId,
+                'variant_id' => $meta !== null ? (int) $meta->variant_id : null,
+                'product_name' => $meta !== null ? (string) $meta->product_name : null,
+                'unit_name' => $unitLabel,
+                'needed_quantity' => $needed,
+                'available_quantity' => $available,
+                'alternative_units' => $alternatives,
+            ],
+        );
     }
 
     /**

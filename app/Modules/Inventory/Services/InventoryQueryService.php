@@ -6,6 +6,7 @@ namespace App\Modules\Inventory\Services;
 
 use App\Modules\Inventory\Contracts\StockQuery;
 use App\Modules\Inventory\Contracts\WarehouseDirectory;
+use App\Modules\Inventory\DTOs\AlternativeUnitAvailabilityData;
 use App\Modules\Inventory\DTOs\BatchBalanceData;
 use App\Modules\Inventory\DTOs\InventoryTransactionData;
 use App\Modules\Inventory\DTOs\StockAvailabilityData;
@@ -102,6 +103,109 @@ final class InventoryQueryService implements StockQuery
         }
 
         return $result;
+    }
+
+    /**
+     * @return list<AlternativeUnitAvailabilityData>
+     */
+    public function alternativeUnitsAvailability(int $variantUnitId): array
+    {
+        if ($variantUnitId <= 0) {
+            return [];
+        }
+
+        $variantId = (int) (InventoryBatchBalance::query()
+            ->getConnection()
+            ->table('product_variant_units')
+            ->where('id', $variantUnitId)
+            ->value('product_variant_id') ?? 0);
+
+        if ($variantId <= 0) {
+            return [];
+        }
+
+        $byVariant = $this->sellableUnitsByVariants([$variantId]);
+
+        return array_values(array_filter(
+            $byVariant[$variantId] ?? [],
+            static fn (AlternativeUnitAvailabilityData $alt): bool => $alt->variantUnitId !== $variantUnitId,
+        ));
+    }
+
+    /**
+     * @param  list<int>  $variantIds
+     * @return array<int, list<AlternativeUnitAvailabilityData>>
+     */
+    public function sellableUnitsByVariants(array $variantIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map('intval', $variantIds),
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $warehouseId = $this->warehouses->defaultWarehouseId();
+        $today = $this->time->businessDate();
+
+        $rows = InventoryBatchBalance::query()
+            ->join('inventory_batches', 'inventory_batch_balances.inventory_batch_id', '=', 'inventory_batches.id')
+            ->join('product_variants', 'inventory_batch_balances.product_variant_id', '=', 'product_variants.id')
+            ->join('products', 'product_variants.product_id', '=', 'products.id')
+            ->join('product_variant_units', 'inventory_batch_balances.product_variant_unit_id', '=', 'product_variant_units.id')
+            ->join('units', 'product_variant_units.unit_id', '=', 'units.id')
+            ->where('inventory_batch_balances.warehouse_id', $warehouseId)
+            ->whereIn('inventory_batch_balances.product_variant_id', $ids)
+            ->whereColumn('inventory_batch_balances.on_hand_quantity', '>', 'inventory_batch_balances.reserved_quantity')
+            ->where('inventory_batches.status', BatchStatus::ACTIVE->value)
+            ->where(function ($q) use ($today): void {
+                $q->whereNull('inventory_batches.expires_on')
+                    ->orWhereRaw(
+                        'inventory_batches.expires_on >= DATE_ADD(?, INTERVAL COALESCE(products.min_shelf_life_days, 0) DAY)',
+                        [$today],
+                    );
+            })
+            ->groupBy(
+                'inventory_batch_balances.product_variant_id',
+                'inventory_batch_balances.product_variant_unit_id',
+                'units.name',
+                'units.symbol',
+                'product_variant_units.conversion_factor',
+            )
+            ->orderByDesc('product_variant_units.conversion_factor')
+            ->orderBy('inventory_batch_balances.product_variant_unit_id')
+            ->selectRaw('
+                inventory_batch_balances.product_variant_id as variant_id,
+                inventory_batch_balances.product_variant_unit_id as unit_id,
+                units.name as unit_name,
+                units.symbol as unit_symbol,
+                product_variant_units.conversion_factor as conversion_factor,
+                SUM(inventory_batch_balances.on_hand_quantity - inventory_batch_balances.reserved_quantity) as sellable_qty
+            ')
+            ->get();
+
+        /** @var array<int, list<AlternativeUnitAvailabilityData>> $grouped */
+        $grouped = [];
+        foreach ($rows as $row) {
+            /** @var object{variant_id: int|string, unit_id: int|string, unit_name: string, unit_symbol: string, conversion_factor: int|string, sellable_qty: int|string} $row */
+            $qty = max(0, (int) $row->sellable_qty);
+            if ($qty <= 0) {
+                continue;
+            }
+            $vid = (int) $row->variant_id;
+            $grouped[$vid][] = new AlternativeUnitAvailabilityData(
+                variantUnitId: (int) $row->unit_id,
+                productVariantId: $vid,
+                unitName: (string) $row->unit_name,
+                unitSymbol: (string) $row->unit_symbol,
+                conversionFactor: (int) $row->conversion_factor,
+                sellableQuantity: $qty,
+            );
+        }
+
+        return $grouped;
     }
 
     /**

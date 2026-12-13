@@ -37,6 +37,7 @@ final class PosCartService
      *     items_discount_total: string,
      *     grand_total: string,
      *     can_discount: bool,
+     *     can_convert: bool,
      *     note: ?string
      * }
      */
@@ -45,6 +46,7 @@ final class PosCartService
         $state = $this->getState();
         $customer = $this->posCustomers->get($state['customer_id']);
         $canDiscount = $this->permissions->adminHasPermission($adminId, 'pos.discount');
+        $canConvert = $this->permissions->adminHasPermission($adminId, 'inventory.convert');
 
         if ($state['lines'] === []) {
             return [
@@ -55,6 +57,7 @@ final class PosCartService
                 'items_discount_total' => '0.00',
                 'grand_total' => '0.00',
                 'can_discount' => $canDiscount,
+                'can_convert' => $canConvert,
                 'note' => $state['note'],
             ];
         }
@@ -88,6 +91,7 @@ final class PosCartService
             'items_discount_total' => $quote->itemsDiscountTotal,
             'grand_total' => $quote->grandTotal,
             'can_discount' => $canDiscount,
+            'can_convert' => $canConvert,
             'note' => $state['note'],
         ];
     }

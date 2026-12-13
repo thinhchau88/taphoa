@@ -7,6 +7,7 @@ Dành cho thu ngân. Màn hình POS ở `/pos` (menu **Tổng quan → Bán tạ
 - Tài khoản nhân viên có quyền `pos.sell` (vai trò **Thu ngân** và **Quản lý** có sẵn).
 - Giảm giá thủ công cần thêm `pos.discount`. Mặc định **Thu ngân không có**, chỉ Quản lý có.
 - Hủy đơn đã bán cần `order.cancel`. Mặc định **Thu ngân không có**, chỉ Quản lý có.
+- Mở thùng / chuyển đổi đơn vị ngay tại quầy cần `inventory.convert` (mặc định **Quản lý** và **Nhân viên kho** có; Thu ngân thường không thấy nút này).
 - Đăng nhập tại `/admin/login`. Khách hàng không dùng trang này.
 
 ## 2. Bố cục màn hình
@@ -84,8 +85,8 @@ Các quy tắc cần nhớ:
 
 | Thông báo / hiện tượng | Nguyên nhân | Cách xử lý |
 |---|---|---|
-| Thẻ sản phẩm bị mờ | Hết tồn hoặc **Chưa có giá** cho nhóm khách đang chọn | Nhờ thủ kho nhập hàng, hoặc quản lý bổ sung giá trong **Bảng giá** |
-| "Sản phẩm ... chỉ còn N có thể bán" | Tồn khả dụng của **đúng đơn vị đó** ít hơn số cần bán. Hệ thống không tự lấy từ đơn vị khác (ví dụ không tự mở thùng thành lon) | Giảm số lượng, hoặc bán đơn vị khác còn tồn; kho cần nhập thêm hàng |
+| Thẻ sản phẩm bị mờ | Hết tồn hoặc **Chưa có giá** cho nhóm khách đang chọn | Nếu cùng sản phẩm còn hàng ở đơn vị khác (ví dụ còn Thùng 24) và bạn có quyền `inventory.convert`, bấm **Chuyển đổi đơn vị ngay** ngay trên thẻ để mở thùng bán lẻ; hoặc nhờ quản lý nhập hàng / bổ sung giá |
+| "Sản phẩm ... chỉ còn N có thể bán... Cùng sản phẩm ở đơn vị khác: ..." | Tồn khả dụng của **đúng đơn vị đó** ít hơn số cần bán. Hệ thống tuyệt đối không tự mở thùng ngầm | Nếu có `inventory.convert`, bấm **Chuyển đổi đơn vị ngay** ngay trong hộp thông báo để mở thùng từ lô FEFO rồi bán tiếp; hoặc giảm số lượng / nhờ quản lý chuyển đổi |
 | "Không đủ tồn kho khả dụng ..." | Hàng đã giữ chỗ cho đơn khác | Giảm số lượng hoặc chờ nhập |
 | "Bạn không có quyền áp dụng giảm giá..." | Thiếu `pos.discount` | Nhờ quản lý áp dụng |
 | "Khách lẻ tại quầy phải thanh toán đủ 100%, không được ghi nợ." | Thu thiếu tiền hoặc chọn Ghi nợ cho khách lẻ | Thu đủ hoặc chọn khách có công nợ |
@@ -103,7 +104,6 @@ Các quy tắc cần nhớ:
 - **Chốt ca, mở/đóng két, đối soát tiền mặt theo ca.**
 - **Giữ hóa đơn tạm** (nhiều giỏ song song): mỗi quầy một giỏ, xong đơn mới sang đơn khác.
 - **Đổi/trả hàng** tại quầy: chỉ có hủy toàn bộ đơn (cần `order.cancel`).
-- **Chuyển đổi đơn vị** (mở thùng thành lon) từ POS.
 - **Giảm giá theo từng dòng** trên giao diện (chỉ có giảm giá cả đơn).
 - **Nhập mã khuyến mãi** ở POS (mã chỉ dùng trên website).
 - **Tạo khách mới** ngay trên POS.

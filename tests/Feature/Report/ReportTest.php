@@ -80,8 +80,9 @@ class ReportTest extends TestCase
     private function buildScenario(): void
     {
         $this->super = Admin::query()->where('email', 'admin@taphoa.local')->sole();
-        $this->unitA = $this->product('REP-A', 'Bánh quy A', 100000, 65000, 30, now()->addMonths(8)->toDateString());
-        $this->unitB = $this->product('REP-B', 'Kẹo B', 50000, 30000, 5, now()->addDays(10)->toDateString());
+        $shopNow = app(BusinessTime::class)->toDisplay(app(BusinessTime::class)->now());
+        $this->unitA = $this->product('REP-A', 'Bánh quy A', 100000, 65000, 30, $shopNow->addMonths(8)->toDateString());
+        $this->unitB = $this->product('REP-B', 'Kẹo B', 50000, 30000, 5, $shopNow->addDays(10)->toDateString());
 
         /** @var SaleCheckout $sales */
         $sales = app(SaleCheckout::class);

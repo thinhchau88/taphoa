@@ -2,6 +2,19 @@
 
 Significant changes per phase. Newest first.
 
+## Stock Conversion — Batch SC-3 (Final): Alternative-Unit Shortage Alerts, POS Quick Conversion & Operational Docs (2026-12-13)
+
+### Added
+- **Alternative-Unit Availability & Shortage Alerts (`Inventory` & `Sales` modules):** added `AlternativeUnitAvailabilityData`, `StockQuery::alternativeUnitsAvailability(int $variantUnitId)`, and batched `StockQuery::sellableUnitsByVariants(array $variantIds)` in `InventoryQueryService`. Enhanced `StockAllocationService` (`inventory.insufficient_stock`) and `SaleQuoteService` (`sales.insufficient_stock`) to clearly report sellable stock held in alternative packaging units of the same variant (e.g., `"Không đủ tồn kho khả dụng cho đơn vị Chai (cần 10, còn 0). Cùng sản phẩm ở đơn vị khác: 2 Thùng 24."`) plus structured `alternative_units` context — while maintaining **0% automatic/silent conversion**.
+- **POS Quick Conversion Shortcut (`POS` module):** added `permission:inventory.convert`-guarded routes `GET /pos/stock-conversions/options` and `POST /pos/stock-conversions` in `app/Modules/POS/Routes/pos.php` (`PosController`), batched `hasConvertibleStock` detection in `PosCatalogService`, and a pre-filled FEFO conversion modal (`"Chuyển đổi đơn vị ngay"`) in `resources/views/pos/index.blade.php` that executes explicit conversion via `StockConversionPort`, immediately refreshes POS stock, and remains completely hidden (with `403` endpoint enforcement) for cashiers lacking `inventory.convert`.
+- **Tests, Operational Docs & Final Report:** added `tests/Feature/POS/BatchSC3PosQuickConversionAndAlertsTest.php` (3 tests, 51 assertions), updated `docs/stock-workflows.md`, `docs/admin-guide.md`, and `docs/pos-guide.md`, and exported the final consolidated report to `docs/improvements/reports/stock-conversion-final-report.md`.
+
+### Fixed
+- **Timezone Fixture Stability (`ReportTest`):** aligned `ReportTest::buildScenario()` expiry dates with shop display time (`BusinessTime`) instead of raw UTC `now()` so `test_inventory_reports` produces deterministic `days_left = 10` even when executed between 00:00 and 07:00 `Asia/Ho_Chi_Minh`.
+
+### Database
+- No migrations (maintained at **35** migrations; 0 schema changes in Batch SC-3).
+
 ## Stock Conversion — Batch SC-2: Core Stock Conversion Engine, Reversal, Admin UI & Concurrency (2026-12-12)
 
 ### Added

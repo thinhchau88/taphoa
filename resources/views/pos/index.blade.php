@@ -46,6 +46,18 @@
                                             Tồn: {{ $item->availableQuantity }}
                                         </span>
                                     </div>
+                                    @if ($cart['can_convert'] && $item->availableQuantity <= 0 && $item->hasConvertibleStock)
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-warning w-100 mt-2 pos-open-convert-btn"
+                                            data-variant-id="{{ $item->variantId }}"
+                                            data-target-unit-id="{{ $item->variantUnitId }}"
+                                            data-product-name="{{ $item->productName }}"
+                                            data-unit-name="{{ $item->unitName }}"
+                                        >
+                                            <i class="ti ti-arrows-exchange me-1"></i> Chuyển đổi đơn vị ngay
+                                        </button>
+                                    @endif
                                 </div>
                             </div>
                         </div>
@@ -81,6 +93,7 @@
                 </x-slot:actions>
 
                 <div id="pos-cart-alert" class="alert alert-danger py-2 d-none"></div>
+                <div id="pos-convert-success" class="alert alert-success py-2 d-none"></div>
 
                 <div class="table-responsive" style="max-height: 28vh; overflow-y: auto;">
                     <table class="table table-sm table-vcenter mb-0">
@@ -162,6 +175,62 @@
         </div>
     </div>
 
+    @if ($cart['can_convert'])
+        <div class="modal modal-blur fade" id="pos-convert-modal" tabindex="-1" aria-hidden="true" style="display: none; background: rgba(15, 23, 42, 0.45);">
+            <div class="modal-dialog modal-dialog-centered" role="document">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">
+                            <i class="ti ti-arrows-exchange me-1"></i> Chuyển đổi đơn vị ngay tại quầy
+                        </h5>
+                        <button type="button" class="btn-close" id="pos-convert-close-btn" aria-label="Đóng"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div id="pos-convert-error" class="alert alert-danger py-2 d-none"></div>
+                        <div class="mb-2 small text-secondary">
+                            Sản phẩm: <strong id="pos-conv-product-label" class="text-dark"></strong>
+                        </div>
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <label class="form-label small required" for="pos-conv-source-unit">Đơn vị nguồn (mở ra)</label>
+                                <select id="pos-conv-source-unit" class="form-select form-select-sm"></select>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label small" for="pos-conv-target-label">Đơn vị đích (cần bán)</label>
+                                <input type="text" id="pos-conv-target-label" class="form-control form-control-sm" readonly>
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small required" for="pos-conv-batch">Lô hàng (ưu tiên FEFO)</label>
+                            <select id="pos-conv-batch" class="form-select form-select-sm"></select>
+                        </div>
+                        <div class="row g-2 mb-2 align-items-end">
+                            <div class="col-4">
+                                <label class="form-label small required" for="pos-conv-qty">SL nguồn</label>
+                                <input type="number" id="pos-conv-qty" min="1" step="1" value="1" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-8">
+                                <div id="pos-conv-preview" class="border rounded p-2 bg-light small">
+                                    Đang tải thông tin quy đổi...
+                                </div>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="form-label small required" for="pos-conv-reason">Lý do chuyển đổi</label>
+                            <input type="text" id="pos-conv-reason" class="form-control form-control-sm" value="Tách đơn vị bán lẻ tại quầy POS" maxlength="255">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="pos-convert-cancel-btn">Đóng</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="pos-convert-submit-btn">
+                            <i class="ti ti-check me-1"></i> Xác nhận chuyển đổi
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+
     @push('scripts')
     <script>
         (function () {
@@ -169,12 +238,30 @@
             const esc = (val) => String(val ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
             const fmt = (val) => new Intl.NumberFormat('vi-VN').format(Math.round(Number(val || 0))) + ' ₫';
             let currentCart = @json($cart);
+            const canConvert = Boolean(currentCart.can_convert);
 
-            function showError(msg) {
+            function showError(msg, details = null) {
                 const box = document.getElementById('pos-cart-alert');
+                @if ($cart['can_convert'])
+                if (canConvert && details && Array.isArray(details.alternative_units) && details.alternative_units.length > 0 && details.variant_id && details.variant_unit_id) {
+                    box.innerHTML = `
+                        <div>${esc(msg)}</div>
+                        <button type="button"
+                            class="btn btn-sm btn-warning mt-2 pos-open-convert-btn"
+                            data-variant-id="${Number(details.variant_id)}"
+                            data-target-unit-id="${Number(details.variant_unit_id)}"
+                            data-product-name="${esc(details.product_name || 'Sản phẩm')}"
+                            data-unit-name="${esc(details.unit_name || '')}">
+                            <i class="ti ti-arrows-exchange me-1"></i> Chuyển đổi đơn vị ngay
+                        </button>
+                    `;
+                    box.classList.remove('d-none');
+                    return;
+                }
+                @endif
                 box.textContent = msg;
                 box.classList.remove('d-none');
-                setTimeout(() => box.classList.add('d-none'), 5000);
+                setTimeout(() => box.classList.add('d-none'), 6000);
             }
 
             async function api(url, method = 'GET', body = null) {
@@ -192,8 +279,11 @@
                 }
                 const res = await fetch(url, opts);
                 const json = await res.json();
-                if (!res.ok || json.ok === false) {
-                    throw new Error(json.message || 'Có lỗi xảy ra.');
+                if (!res.ok || json.ok === false || json.success === false) {
+                    const err = new Error(json.message || 'Có lỗi xảy ra.');
+                    err.code = json.code || null;
+                    err.details = json.errors || null;
+                    throw err;
                 }
                 return json;
             }
@@ -250,6 +340,19 @@
                 }
                 products.forEach((item) => {
                     const disabled = item.availableQuantity <= 0 || !item.hasPrice;
+                    let convertBtnHtml = '';
+                    @if ($cart['can_convert'])
+                    if (canConvert && item.availableQuantity <= 0 && item.hasConvertibleStock) {
+                        convertBtnHtml = `<button type="button"
+                                class="btn btn-sm btn-warning w-100 mt-2 pos-open-convert-btn"
+                                data-variant-id="${Number(item.variantId)}"
+                                data-target-unit-id="${Number(item.variantUnitId)}"
+                                data-product-name="${esc(item.productName)}"
+                                data-unit-name="${esc(item.unitName)}">
+                                <i class="ti ti-arrows-exchange me-1"></i> Chuyển đổi đơn vị ngay
+                           </button>`;
+                    }
+                    @endif
                     const col = document.createElement('div');
                     col.className = 'col-sm-6 col-md-4';
                     col.innerHTML = `
@@ -266,6 +369,7 @@
                                     <span class="fw-bold text-primary">${item.hasPrice ? fmt(item.unitPrice) : 'Chưa có giá'}</span>
                                     <span class="badge ${item.availableQuantity > 0 ? 'bg-green-lt' : 'bg-red-lt'}">Tồn: ${item.availableQuantity}</span>
                                 </div>
+                                ${convertBtnHtml}
                             </div>
                         </div>
                     `;
@@ -287,6 +391,7 @@
             document.getElementById('pos-category-filter').addEventListener('change', refreshProducts);
 
             document.getElementById('pos-product-grid').addEventListener('click', async (e) => {
+                if (e.target.closest('.pos-open-convert-btn')) return;
                 const card = e.target.closest('.pos-product-card');
                 if (!card || card.classList.contains('opacity-50')) return;
                 try {
@@ -296,7 +401,7 @@
                     });
                     renderCart(res.data);
                 } catch (err) {
-                    showError(err.message);
+                    showError(err.message, err.details);
                 }
             });
 
@@ -309,7 +414,7 @@
                     });
                     renderCart(res.data);
                 } catch (err) {
-                    showError(err.message);
+                    showError(err.message, err.details);
                     renderCart(currentCart);
                 }
             });
@@ -392,9 +497,172 @@
                     renderCart(res.cart);
                     await refreshProducts();
                 } catch (err) {
-                    showError(err.message);
+                    showError(err.message, err.details);
                 }
             });
+
+            @if ($cart['can_convert'])
+            (function () {
+                const modal = document.getElementById('pos-convert-modal');
+                const errBox = document.getElementById('pos-convert-error');
+                const prodLabel = document.getElementById('pos-conv-product-label');
+                const srcSelect = document.getElementById('pos-conv-source-unit');
+                const tgtLabel = document.getElementById('pos-conv-target-label');
+                const batchSelect = document.getElementById('pos-conv-batch');
+                const qtyInput = document.getElementById('pos-conv-qty');
+                const previewBox = document.getElementById('pos-conv-preview');
+                const reasonInput = document.getElementById('pos-conv-reason');
+                const submitBtn = document.getElementById('pos-convert-submit-btn');
+
+                let convState = { variantId: 0, targetUnitId: 0, units: [], batches: [] };
+
+                function closeModal() {
+                    modal.classList.remove('show');
+                    modal.style.display = 'none';
+                }
+
+                function updateModalPreview() {
+                    const srcId = Number(srcSelect.value || 0);
+                    const batchId = Number(batchSelect.value || 0);
+                    const qty = parseInt(qtyInput.value || '0', 10);
+                    const src = convState.units.find((u) => u.id === srcId);
+                    const tgt = convState.units.find((u) => u.id === convState.targetUnitId);
+                    const batch = convState.batches.find((b) => b.batch_id === batchId);
+
+                    if (!src || !tgt || !qty || qty < 1) {
+                        previewBox.innerHTML = '<span class="text-secondary">Chọn đủ đơn vị và số lượng.</span>';
+                        submitBtn.disabled = true;
+                        return;
+                    }
+
+                    const basis = qty * src.factor;
+                    if (basis % tgt.factor !== 0) {
+                        previewBox.innerHTML = `<span class="text-danger fw-semibold">Không chia hết nguyên cho hệ số ${tgt.factor}.</span>`;
+                        submitBtn.disabled = true;
+                        return;
+                    }
+
+                    if (batch && qty > batch.available_quantity) {
+                        previewBox.innerHTML = `<span class="text-danger fw-semibold">Vượt tồn khả dụng lô (${batch.available_quantity}).</span>`;
+                        submitBtn.disabled = true;
+                        return;
+                    }
+
+                    const targetQty = basis / tgt.factor;
+                    let html = `<div class="fw-semibold text-teal">${qty} ${esc(src.name)} &rarr; ${targetQty} ${esc(tgt.name)}</div>`;
+                    if (batch) {
+                        const totalCost = parseFloat(batch.total_cost);
+                        const costMoved = qty === batch.on_hand_quantity
+                            ? totalCost
+                            : Math.round((totalCost * qty) / batch.on_hand_quantity);
+                        html += `<div class="text-secondary">Giá vốn chuyển: <strong>${fmt(costMoved)}</strong></div>`;
+                    }
+                    previewBox.innerHTML = html;
+                    submitBtn.disabled = false;
+                }
+
+                async function loadConversionOptions(sourceUnitId = null) {
+                    const params = new URLSearchParams({
+                        variant_id: String(convState.variantId),
+                        target_unit_id: String(convState.targetUnitId),
+                    });
+                    if (sourceUnitId) params.set('source_unit_id', String(sourceUnitId));
+
+                    const res = await api(`{{ route('pos.stock-conversions.options') }}?` + params.toString());
+                    convState.units = res.data.units || [];
+                    convState.batches = res.data.batches || [];
+
+                    const tgt = convState.units.find((u) => u.id === convState.targetUnitId);
+                    tgtLabel.value = tgt ? `${tgt.name} (x${tgt.factor})` : '';
+
+                    if (!sourceUnitId) {
+                        srcSelect.innerHTML = '';
+                        (res.data.source_units || []).forEach((u) => {
+                            const opt = document.createElement('option');
+                            opt.value = u.id;
+                            opt.textContent = `${u.name} (x${u.factor} · Tồn: ${u.sellable_quantity})`;
+                            if (u.id === res.data.selected_source_unit_id) opt.selected = true;
+                            srcSelect.appendChild(opt);
+                        });
+                    }
+
+                    batchSelect.innerHTML = '';
+                    if (!convState.batches.length) {
+                        batchSelect.innerHTML = '<option value="">Không có lô khả dụng</option>';
+                    } else {
+                        convState.batches.forEach((b) => {
+                            const opt = document.createElement('option');
+                            opt.value = b.batch_id;
+                            const tag = b.is_fefo_recommended ? '[Đề xuất FEFO] ' : '';
+                            const exp = b.expires_on ? `HSD ${b.expires_on}` : 'Không HSD';
+                            opt.textContent = `${tag}${b.batch_code} · ${exp} · Khả dụng: ${b.available_quantity}`;
+                            batchSelect.appendChild(opt);
+                        });
+                    }
+
+                    updateModalPreview();
+                }
+
+                document.getElementById('pos-app').addEventListener('click', async (e) => {
+                    const btn = e.target.closest('.pos-open-convert-btn');
+                    if (!btn) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+
+                    convState.variantId = Number(btn.dataset.variantId);
+                    convState.targetUnitId = Number(btn.dataset.targetUnitId);
+                    prodLabel.textContent = btn.dataset.productName || '';
+                    tgtLabel.value = btn.dataset.unitName || '';
+                    qtyInput.value = '1';
+                    reasonInput.value = 'Tách đơn vị bán lẻ tại quầy POS';
+                    errBox.classList.add('d-none');
+                    previewBox.textContent = 'Đang tải thông tin quy đổi...';
+
+                    modal.style.display = 'block';
+                    modal.classList.add('show');
+
+                    try {
+                        await loadConversionOptions();
+                    } catch (err) {
+                        errBox.textContent = err.message;
+                        errBox.classList.remove('d-none');
+                    }
+                });
+
+                srcSelect.addEventListener('change', () => loadConversionOptions(Number(srcSelect.value)));
+                batchSelect.addEventListener('change', updateModalPreview);
+                qtyInput.addEventListener('input', updateModalPreview);
+                document.getElementById('pos-convert-close-btn').addEventListener('click', closeModal);
+                document.getElementById('pos-convert-cancel-btn').addEventListener('click', closeModal);
+
+                submitBtn.addEventListener('click', async () => {
+                    errBox.classList.add('d-none');
+                    submitBtn.disabled = true;
+                    try {
+                        const res = await api(`{{ route('pos.stock-conversions.store') }}`, 'POST', {
+                            batch_id: Number(batchSelect.value),
+                            source_variant_unit_id: Number(srcSelect.value),
+                            target_variant_unit_id: convState.targetUnitId,
+                            source_quantity: Number(qtyInput.value),
+                            reason: reasonInput.value,
+                            idempotency_key: 'pos-conv-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+                        });
+                        closeModal();
+                        document.getElementById('pos-cart-alert').classList.add('d-none');
+                        const okBox = document.getElementById('pos-convert-success');
+                        okBox.textContent = `Đã chuyển đổi ${res.data.code}: +${res.data.target_quantity} ${res.data.target_unit_name}. Đã cập nhật tồn kho POS!`;
+                        okBox.classList.remove('d-none');
+                        setTimeout(() => okBox.classList.add('d-none'), 6000);
+                        renderCart(res.cart);
+                        await refreshProducts();
+                    } catch (err) {
+                        errBox.textContent = err.message;
+                        errBox.classList.remove('d-none');
+                        submitBtn.disabled = false;
+                    }
+                });
+            })();
+            @endif
 
             renderCart(currentCart);
         })();

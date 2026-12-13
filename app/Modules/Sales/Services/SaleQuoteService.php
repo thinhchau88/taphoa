@@ -7,6 +7,7 @@ namespace App\Modules\Sales\Services;
 use App\Modules\Customer\Contracts\CustomerDirectory;
 use App\Modules\Customer\Enums\CustomerStatus;
 use App\Modules\Inventory\Contracts\StockQuery;
+use App\Modules\Inventory\DTOs\AlternativeUnitAvailabilityData;
 use App\Modules\Order\Enums\OrderChannel;
 use App\Modules\Pricing\Contracts\PriceListDirectory;
 use App\Modules\Pricing\Contracts\PriceResolver;
@@ -95,9 +96,41 @@ final class SaleQuoteService
                 : $this->stockQuery->availability($unit->variantUnitId)->availableQuantity;
 
             if ($sellableQuantity < $line->quantity) {
+                $alternatives = $this->stockQuery->alternativeUnitsAvailability($unit->variantUnitId);
+                $altParts = array_map(
+                    static fn (AlternativeUnitAvailabilityData $alt): string => "{$alt->sellableQuantity} {$alt->unitName}",
+                    $alternatives,
+                );
+                $altContext = array_map(
+                    static fn (AlternativeUnitAvailabilityData $alt): array => [
+                        'variant_unit_id' => $alt->variantUnitId,
+                        'unit_name' => $alt->unitName,
+                        'conversion_factor' => $alt->conversionFactor,
+                        'sellable_quantity' => $alt->sellableQuantity,
+                    ],
+                    $alternatives,
+                );
+
+                $message = "Sản phẩm {$unit->productName} ({$unit->unitName}) chỉ còn {$sellableQuantity} có thể bán, không đủ {$line->quantity}.";
+                if ($altParts !== []) {
+                    $message .= ' Cùng sản phẩm ở đơn vị khác: '.implode(', ', $altParts).'.';
+                }
+
                 throw new BusinessException(
-                    "Sản phẩm {$unit->productName} ({$unit->unitName}) chỉ còn {$sellableQuantity} có thể bán, không đủ {$line->quantity}.",
-                    'sales.insufficient_stock',
+                    message: $message,
+                    errorCode: 'sales.insufficient_stock',
+                    context: [
+                        'product_id' => $unit->productId,
+                        'variant_id' => $unit->variantId,
+                        'variant_unit_id' => $unit->variantUnitId,
+                        'product_name' => $unit->productName,
+                        'variant_name' => $unit->variantName,
+                        'unit_name' => $unit->unitName,
+                        'conversion_factor' => $unit->conversionFactor,
+                        'needed_quantity' => $line->quantity,
+                        'available_quantity' => $sellableQuantity,
+                        'alternative_units' => $altContext,
+                    ],
                 );
             }
 

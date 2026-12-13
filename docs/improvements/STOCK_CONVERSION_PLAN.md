@@ -2,7 +2,7 @@
 
 - **Ngày lập:** 2026-12-12
 - **Vai trò lập kế hoạch:** Senior Developer / Technical Lead
-- **Trạng thái:** **Batch SC-2 hoàn tất (chờ phê duyệt chuyển sang Batch SC-3)**
+- **Trạng thái:** **Hoàn tất cả 3 đợt (`Batch SC-1`, `Batch SC-2`, `Batch SC-3`) — Đã xuất báo cáo nghiệm thu cuối cùng**
 - **Tài liệu tham chiếu gốc:**
   - `docs/inventory-lifecycle.md` (§2, §3, §4, §8, §9)
   - `docs/architecture-diagrams/08-stock-conversion-sequence.md`

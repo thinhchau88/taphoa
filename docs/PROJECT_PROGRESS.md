@@ -2,16 +2,14 @@
 
 Grocery E-commerce & POS Management System
 
-_Last updated: 2026-12-12 (Stock Conversion — Batch SC-2)_
+_Last updated: 2026-12-13 (Stock Conversion — Batch SC-3 Final)_
 
 ## Current phase
 
-**Stock Conversion Feature — Batch SC-2 (Core Stock Conversion Engine, Reversal, Admin UI, Reconciler & Concurrency): delivered, awaiting PM/BA approval for Batch SC-3.**
+**Stock Conversion Feature — All 3 Batches (`SC-1 → SC-3`) Delivered: Multi-Unit Packaging, Explicit Stock Conversion & Reversal, Alternative-Unit Shortage Alerts & POS Quick Conversion.**
 
-- Verified after final Batch SC-2 edit: **35 migrations** (+1 additive migration `2026_12_13_000940_create_stock_conversions_tables`, up/down/up verified); `npm run build` clean (`9.67s`); Pint clean; Larastan level 6 clean (**499/499 files, 0 errors**); full PHPUnit suite with `ConcurrencyTest` enabled (`COMPOSER_PROCESS_TIMEOUT=900 composer check`): **291 passed, 0 skipped, 0 failed (3,320 assertions)** — including `ConcurrencyTest` **8/8 passed** (0 deadlocks, including the new simultaneous convert-vs-POS-sale race), `StockConversionTest` (3/3, 57 assertions), `FinancialReconciliationTest` (8/8, all **32** SQL invariants), `AdminRouteGuardTest` (3/3), `ModuleBoundaryTest` (3/3), `QueryCountTest` (7/7), zero regressions.
-- Bonus defects caught & resolved during SC-2 QA: fixed 4-decimal `unit_cost` truncation on fractional-cost allocations in `OrderService::recordAllocations`, fixed InnoDB `uq_stock_conversions_idempotency_key` supremum gap-lock deadlock, and eliminated stale `REPEATABLE READ` MVCC reads on newly inserted target balances.
-- Batch SC-2 PM review report exported to `docs/improvements/reports/batch-sc2-report.md`.
-- Batch SC-3 (Shortage Alternatives Advisory + POS Quick-Convert Modal + Final Docs) is NOT started and awaits explicit approval.
+- Verified after final Batch SC-3 edit: **35 migrations** (0 schema changes in SC-3); `npm run build` clean; Pint clean; Larastan level 6 clean (**500/500 files, 0 errors**); full PHPUnit suite with `ConcurrencyTest` enabled (`COMPOSER_PROCESS_TIMEOUT=900 composer check`): **294 passed, 0 skipped, 0 failed (3,377 assertions)** — including `BatchSC3PosQuickConversionAndAlertsTest` (3/3, 51 assertions), `StockConversionTest` (3/3, 57 assertions), `BatchSC1VariantUnitManagementTest` (2/2, 51 assertions), `ConcurrencyTest` (8/8, 0 deadlocks), `FinancialReconciliationTest` (8/8, all **32** SQL invariants), `AdminRouteGuardTest` (3/3), `ModuleBoundaryTest` (3/3), `QueryCountTest` (7/7), `SecurityRegressionTest` (16/16), zero regressions.
+- Operational documentation updated (`docs/stock-workflows.md`, `docs/admin-guide.md`, `docs/pos-guide.md`, `docs/improvements/STOCK_CONVERSION_PLAN.md`) and consolidated final PM review report exported to `docs/improvements/reports/stock-conversion-final-report.md`.
 
 ### Stock Conversion Batches Status
 
@@ -19,8 +17,8 @@ _Last updated: 2026-12-12 (Stock Conversion — Batch SC-2)_
 |---|---|---|---|---|
 | Plan | Multi-Unit Packaging & Stock Conversion Plan (`SC-1 → SC-3`) | Approved | 2026-12-12 | `docs/improvements/STOCK_CONVERSION_PLAN.md` |
 | Batch SC-1 | Multi-Unit Packaging Management on Products (`Product` module + Admin UI) | Approved | 2026-12-12 | `ProductCatalog.php`, `VariantUnitData.php`, `ProductService.php`, `StoreVariantUnitRequest.php`, `UpdateVariantUnitRequest.php`, `ProductController.php`, `Product/Routes/admin.php`, `admin/product/form.blade.php`, `BatchSC1VariantUnitManagementTest.php`, `docs/improvements/reports/batch-sc1-report.md` |
-| Batch SC-2 | Stock Conversion Core, Reversal, Admin `/admin/stock-conversions`, Reconciler & Concurrency (+1 migration) | Done, pending approval | 2026-12-12 | `2026_12_13_000940_create_stock_conversions_tables.php`, `InventoryTransactionType.php`, `StockConversion.php`, `StockConversionItem.php`, `StockConverted.php`, `StockConversionPort.php`, `StockConversionService.php`, `StockConversionController.php`, `StoreStockConversionRequest.php`, `ReverseStockConversionRequest.php`, `admin/inventory/conversions/`, `OrderService.php` (4-decimal unit_cost fix), `Reconciler.php` (+2 invariants), `StockConversionTest.php`, `ConcurrencyTest.php` (+1 race), `docs/improvements/reports/batch-sc2-report.md` |
-| Batch SC-3 | Shortage Alternatives Advisory + POS Quick-Convert Modal + Docs | Pending | — | — |
+| Batch SC-2 | Stock Conversion Core, Reversal, Admin `/admin/stock-conversions`, Reconciler & Concurrency (+1 migration) | Approved | 2026-12-12 | `2026_12_13_000940_create_stock_conversions_tables.php`, `InventoryTransactionType.php`, `StockConversion.php`, `StockConversionItem.php`, `StockConverted.php`, `StockConversionPort.php`, `StockConversionService.php`, `StockConversionController.php`, `StoreStockConversionRequest.php`, `ReverseStockConversionRequest.php`, `admin/inventory/conversions/`, `OrderService.php`, `Reconciler.php`, `StockConversionTest.php`, `ConcurrencyTest.php`, `docs/improvements/reports/batch-sc2-report.md` |
+| Batch SC-3 | Shortage Alternatives Advisory + POS Quick-Convert Modal + Operational Docs | Done, pending final review | 2026-12-13 | `AlternativeUnitAvailabilityData.php`, `StockQuery.php`, `InventoryQueryService.php`, `StockAllocationService.php`, `SaleQuoteService.php`, `PosProductItemData.php`, `PosCatalogService.php`, `PosCartService.php`, `PosController.php`, `POS/Routes/pos.php`, `pos/index.blade.php`, `BatchSC3PosQuickConversionAndAlertsTest.php`, `stock-workflows.md`, `admin-guide.md`, `pos-guide.md`, `docs/improvements/reports/stock-conversion-final-report.md` |
 
 ### Improvement Batches Status (Completed)
 
