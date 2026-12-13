@@ -33,6 +33,8 @@ final class UpdateCategoryRequest extends FormRequest
             'featured_sort_order' => ['nullable', 'integer'],
             'meta_title' => ['nullable', 'string', 'max:255'],
             'meta_description' => ['nullable', 'string', 'max:500'],
+            'attribute_ids' => ['nullable', 'array'],
+            'attribute_ids.*' => ['integer', 'exists:attributes,id'],
         ];
     }
 }

@@ -2164,4 +2164,20 @@ Saved favorite products for authenticated customers (guest favorites use session
 | `product_id` | BIGINT UNSIGNED | NO |  | Saved favorite product. FK → `products.id` (`ON DELETE CASCADE`). |
 | `created_at` | DATETIME | NO |  | Timestamp when the product was added to favorites. |
 
+### category_attributes
+
+Category-scoped attribute assignments controlling which attributes appear for variant generation on products and sidebar filtering on storefront category pages (with ancestor inheritance).
+
+- **Owner module:** Product
+- **Deletion:** Hard delete allowed (`ON DELETE CASCADE` on `category_id` and `attribute_id`)
+- **Primary key:** `category_id`, `attribute_id` (`pk_category_attributes`)
+- **Indexes:** `idx_category_attributes_attribute_id (attribute_id)`
+
+| Column | Type | Null | Default | Description |
+|---|---|---|---|---|
+| `category_id` | BIGINT UNSIGNED | NO |  | Target category. FK → `categories.id` (`ON DELETE CASCADE`). |
+| `attribute_id` | BIGINT UNSIGNED | NO |  | Allowed attribute for this category (and inheriting child categories). FK → `attributes.id` (`ON DELETE CASCADE`). |
+| `sort_order` | INT | NO | `0` | Display order within the category. |
+| `created_at` | DATETIME | NO |  | Row creation time. |
+
 

@@ -56,7 +56,9 @@ final class CatalogController extends Controller
             'filters' => $filters,
             'categories' => $this->categories->listActive(),
             'brands' => $this->brands->listActive(),
-            'attributes' => $this->attributes->listAll(),
+            'attributes' => $activeCategory !== null
+                ? $this->attributes->listForCategory($activeCategory->id)
+                : $this->attributes->listAll(),
             'activeCategory' => $activeCategory,
             'seoTitle' => $activeCategory?->metaTitle ?: ($activeCategory->name ?? 'Sản phẩm'),
             'seoDescription' => $activeCategory?->metaDescription ?: 'Danh mục sản phẩm tạp hóa chính hãng, giá tốt mỗi ngày.',

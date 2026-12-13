@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Category\Contracts\CategoryCatalog;
 use App\Modules\Category\Http\Requests\StoreCategoryRequest;
 use App\Modules\Category\Http\Requests\UpdateCategoryRequest;
+use App\Modules\Product\Contracts\AttributeCatalog;
 use App\Shared\Contracts\AuthorizableAdmin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
@@ -17,6 +18,7 @@ final class CategoryController extends Controller
 {
     public function __construct(
         private readonly CategoryCatalog $categories,
+        private readonly AttributeCatalog $attributes,
     ) {}
 
     public function index(): View
@@ -31,6 +33,9 @@ final class CategoryController extends Controller
         return view('admin.category.form', [
             'category' => null,
             'parents' => $this->categories->listAll(),
+            'allAttributes' => $this->attributes->listAll(),
+            'selectedAttributeIds' => [],
+            'inheritedAttributes' => [],
         ]);
     }
 
@@ -44,12 +49,17 @@ final class CategoryController extends Controller
             ? $request->file('image')->store('categories', 'public') ?: null
             : null;
 
-        $this->categories->create([
+        $created = $this->categories->create([
             ...$data,
             'image_path' => $imagePath,
             'is_active' => $request->boolean('is_active', true),
             'is_featured' => $request->boolean('is_featured'),
         ], $actor->adminId(), $actor->adminName());
+
+        $attributeIds = array_map('intval', (array) ($data['attribute_ids'] ?? []));
+        if ($attributeIds !== []) {
+            $this->attributes->syncCategoryAttributes($created->id, $attributeIds, $actor->adminId(), $actor->adminName());
+        }
 
         return redirect()->route('admin.categories.index')->with('success', 'Đã tạo danh mục mới.');
     }
@@ -59,9 +69,17 @@ final class CategoryController extends Controller
         $category = $this->categories->find($categoryId);
         abort_if($category === null, 404);
 
+        $selectedIds = $this->attributes->listDirectAttributeIdsForCategory($categoryId);
+        $inherited = $selectedIds === [] && $category->parentId !== null
+            ? $this->attributes->listForCategory($category->parentId, fallbackToAll: false)
+            : [];
+
         return view('admin.category.form', [
             'category' => $category,
             'parents' => $this->categories->listAll(),
+            'allAttributes' => $this->attributes->listAll(),
+            'selectedAttributeIds' => $selectedIds,
+            'inheritedAttributes' => $inherited,
         ]);
     }
 
@@ -81,6 +99,11 @@ final class CategoryController extends Controller
             'is_active' => $request->boolean('is_active'),
             'is_featured' => $request->boolean('is_featured'),
         ], $actor->adminId(), $actor->adminName());
+
+        if ($request->boolean('sync_attributes')) {
+            $attributeIds = array_map('intval', (array) ($data['attribute_ids'] ?? []));
+            $this->attributes->syncCategoryAttributes($categoryId, $attributeIds, $actor->adminId(), $actor->adminName());
+        }
 
         return redirect()->route('admin.categories.index')->with('success', 'Đã cập nhật danh mục.');
     }

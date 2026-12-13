@@ -30,6 +30,7 @@ final class ProductServiceProvider extends ServiceProvider
                 db: $app->make('db')->connection(),
                 categories: $app->make(CategoryCatalog::class),
                 brands: $app->make(BrandCatalog::class),
+                attributes: $app->make(AttributeCatalog::class),
                 audit: $app->make(AuditLogger::class),
                 time: $app->make(BusinessTime::class),
             );

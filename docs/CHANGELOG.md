@@ -2,6 +2,17 @@
 
 Significant changes per phase. Newest first.
 
+## Category-Scoped Attributes for Variant Generation & Storefront Filters (2026-12-13)
+
+### Added
+- **Category Attribute Scoping (`Product` & `Category` modules):** added `AttributeCatalog::listForCategory()`, `listDirectAttributeIdsForCategory()`, and `syncCategoryAttributes()` in `AttributeService` with ancestor inheritance (child categories inherit from nearest configured parent; unconfigured trees fall back to all attributes for backward compatibility) and `AuditLogger` (`category_attributes.synced`).
+- **Admin Category & Product UI:** added **"Thuộc tính áp dụng cho danh mục"** checkboxes + parent-inheritance notice in `resources/views/admin/category/form.blade.php` (`CategoryController`, `StoreCategoryRequest`, `UpdateCategoryRequest`); scoped the variant generator in `ProductController::edit()` & `resources/views/admin/product/form.blade.php` to only display the category's allowed attributes; enforced backend validation in `ProductService::generateVariants()` rejecting disallowed attributes (`variant.attribute_not_allowed_for_category`).
+- **Storefront Catalog Filter Scoping:** updated `CatalogController::index()` so filtering by a category (`/san-pham?category_id=...`) shows only that category's relevant attributes in the sidebar filter.
+- **Tests & Docs:** added `tests/Feature/Product/CategoryAttributeScopingTest.php` (1 test, 25 assertions) and updated `docs/data-dictionary.md` and `docs/database-erd.md`.
+
+### Database
+- Migration `2026_12_13_000950_create_category_attributes_table` (total migrations: **36**; composite PK `(category_id, attribute_id)`, cascading FKs to `categories.id` and `attributes.id`).
+
 ## Stock Conversion — Batch SC-3 (Final): Alternative-Unit Shortage Alerts, POS Quick Conversion & Operational Docs (2026-12-13)
 
 ### Added

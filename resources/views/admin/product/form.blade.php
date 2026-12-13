@@ -365,6 +365,12 @@
                 </div>
                 <div class="col-md-6">
                     <h4>Sinh biến thể từ thuộc tính</h4>
+                    @if ($isCategoryAttributeScoped)
+                        <div class="small text-secondary mb-2">
+                            Đang chỉ hiển thị các thuộc tính áp dụng cho danh mục <strong>{{ $product->categoryName }}</strong>
+                            (<a href="{{ route('admin.categories.edit', $product->categoryId) }}">Cấu hình thuộc tính danh mục</a>).
+                        </div>
+                    @endif
                     <form method="post" action="{{ route('admin.products.variants.generate', $product->id) }}">
                         @csrf
                         @foreach ($attributes as $attr)

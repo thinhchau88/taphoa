@@ -37,6 +37,132 @@ final class AttributeService implements AttributeCatalog
             ->all();
     }
 
+    /**
+     * @return list<AttributeData>
+     */
+    public function listForCategory(int $categoryId, bool $fallbackToAll = true): array
+    {
+        $scopedIds = $this->resolveEffectiveCategoryAttributeIds($categoryId);
+        if ($scopedIds === []) {
+            return $fallbackToAll ? $this->listAll() : [];
+        }
+
+        $attributes = Attribute::query()
+            ->with('values')
+            ->whereIn('id', $scopedIds)
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get()
+            ->keyBy('id');
+
+        $ordered = [];
+        foreach ($scopedIds as $id) {
+            if ($attributes->has($id)) {
+                $ordered[] = $this->toData($attributes->get($id));
+            }
+        }
+
+        return $ordered;
+    }
+
+    /**
+     * @return list<int>
+     */
+    public function listDirectAttributeIdsForCategory(int $categoryId): array
+    {
+        return $this->db->table('category_attributes')
+            ->where('category_id', $categoryId)
+            ->orderBy('sort_order')
+            ->orderBy('attribute_id')
+            ->pluck('attribute_id')
+            ->map(static fn ($id): int => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  list<int>  $attributeIds
+     */
+    public function syncCategoryAttributes(int $categoryId, array $attributeIds, ?int $actorAdminId = null, ?string $actorName = null): void
+    {
+        $normalized = array_values(array_unique(array_filter(
+            array_map('intval', $attributeIds),
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        $this->db->transaction(function () use ($categoryId, $normalized, $actorAdminId, $actorName): void {
+            if (! $this->db->table('categories')->where('id', $categoryId)->whereNull('deleted_at')->exists()) {
+                throw new BusinessException("Không tìm thấy danh mục #{$categoryId}.", 'category.not_found', status: 404);
+            }
+
+            if ($normalized !== []) {
+                $existingCount = Attribute::query()->whereIn('id', $normalized)->count();
+                if ($existingCount !== count($normalized)) {
+                    throw new BusinessException('Danh sách thuộc tính chứa thuộc tính không tồn tại.', 'attribute.not_found');
+                }
+            }
+
+            $old = $this->listDirectAttributeIdsForCategory($categoryId);
+
+            $this->db->table('category_attributes')->where('category_id', $categoryId)->delete();
+
+            $now = now();
+            $rows = [];
+            foreach ($normalized as $index => $attrId) {
+                $rows[] = [
+                    'category_id' => $categoryId,
+                    'attribute_id' => $attrId,
+                    'sort_order' => $index,
+                    'created_at' => $now,
+                ];
+            }
+
+            if ($rows !== []) {
+                $this->db->table('category_attributes')->insert($rows);
+            }
+
+            if ($old !== $normalized) {
+                $this->audit->record(
+                    module: 'Product',
+                    action: 'category_attributes.synced',
+                    auditableType: 'CATEGORY',
+                    auditableId: $categoryId,
+                    old: ['attribute_ids' => $old],
+                    new: ['attribute_ids' => $normalized],
+                    actor: $this->actor($actorAdminId, $actorName),
+                );
+            }
+        });
+    }
+
+    /**
+     * Walk up [self, parent, grandparent, ...] and return the first non-empty direct attribute list.
+     *
+     * @return list<int>
+     */
+    private function resolveEffectiveCategoryAttributeIds(int $categoryId): array
+    {
+        $visited = [];
+        $currentId = $categoryId;
+
+        while ($currentId > 0 && ! isset($visited[$currentId])) {
+            $visited[$currentId] = true;
+
+            $direct = $this->listDirectAttributeIdsForCategory($currentId);
+            if ($direct !== []) {
+                return $direct;
+            }
+
+            $parentId = $this->db->table('categories')
+                ->where('id', $currentId)
+                ->value('parent_id');
+
+            $currentId = $parentId !== null ? (int) $parentId : 0;
+        }
+
+        return [];
+    }
+
     public function find(int $attributeId): ?AttributeData
     {
         $attribute = Attribute::query()->with('values')->find($attributeId);

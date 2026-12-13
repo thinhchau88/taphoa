@@ -6,6 +6,7 @@ namespace App\Modules\Product\Services;
 
 use App\Modules\Brand\Contracts\BrandCatalog;
 use App\Modules\Category\Contracts\CategoryCatalog;
+use App\Modules\Product\Contracts\AttributeCatalog;
 use App\Modules\Product\Contracts\ProductCatalog;
 use App\Modules\Product\DTOs\ProductData;
 use App\Modules\Product\DTOs\ProductImageData;
@@ -49,6 +50,7 @@ final class ProductService implements ProductCatalog
         private readonly ConnectionInterface $db,
         private readonly CategoryCatalog $categories,
         private readonly BrandCatalog $brands,
+        private readonly AttributeCatalog $attributes,
         private readonly AuditLogger $audit,
         private readonly BusinessTime $time,
     ) {}
@@ -954,6 +956,39 @@ final class ProductService implements ProductCatalog
         $filtered = array_filter($attributeValueIdsByAttribute, fn (array $ids): bool => $ids !== []);
         if ($filtered === []) {
             throw new BusinessException('Vui lòng chọn ít nhất một giá trị thuộc tính để tạo biến thể.', 'variant.no_attributes_selected');
+        }
+
+        // Enforce category-scoped attributes when the product's category (or its ancestor) has configured them.
+        $productCategoryId = (int) Product::query()->whereKey($productId)->value('category_id');
+        if ($productCategoryId > 0) {
+            $scopedAttributes = $this->attributes->listForCategory($productCategoryId, fallbackToAll: false);
+            if ($scopedAttributes !== []) {
+                $allowedAttrIds = array_map(static fn ($a): int => $a->id, $scopedAttributes);
+                $submittedValueIds = [];
+                foreach ($filtered as $attrId => $valIds) {
+                    if (! in_array((int) $attrId, $allowedAttrIds, true)) {
+                        throw new BusinessException(
+                            'Thuộc tính được chọn không áp dụng cho danh mục của sản phẩm này.',
+                            'variant.attribute_not_allowed_for_category',
+                        );
+                    }
+                    foreach ($valIds as $vid) {
+                        $submittedValueIds[] = (int) $vid;
+                    }
+                }
+
+                $disallowedValues = AttributeValue::query()
+                    ->whereIn('id', array_values(array_unique($submittedValueIds)))
+                    ->whereNotIn('attribute_id', $allowedAttrIds)
+                    ->exists();
+
+                if ($disallowedValues) {
+                    throw new BusinessException(
+                        'Giá trị thuộc tính được chọn không thuộc nhóm thuộc tính áp dụng cho danh mục của sản phẩm này.',
+                        'variant.attribute_not_allowed_for_category',
+                    );
+                }
+            }
         }
 
         $combinations = [[]];

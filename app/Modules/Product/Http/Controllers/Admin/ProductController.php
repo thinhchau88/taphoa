@@ -55,6 +55,7 @@ final class ProductController extends Controller
             'brands' => $this->brands->listActive(),
             'units' => $this->products->listUnits(),
             'attributes' => $this->attributes->listAll(),
+            'isCategoryAttributeScoped' => false,
             'relatedProducts' => [],
             'relatedCandidates' => [],
             'lockedUnitIds' => [],
@@ -87,12 +88,16 @@ final class ProductController extends Controller
         $relatedProducts = $this->products->listRelatedProductsAdmin($productId);
         $linkedIds = array_map(static fn ($link): int => $link->relatedProductId, $relatedProducts);
 
+        $scopedAttributes = $this->attributes->listForCategory($product->categoryId, fallbackToAll: false);
+        $isCategoryAttributeScoped = $scopedAttributes !== [];
+
         return view('admin.product.form', [
             'product' => $product,
             'categories' => $this->categories->listActive(),
             'brands' => $this->brands->listActive(),
             'units' => $this->products->listUnits(),
-            'attributes' => $this->attributes->listAll(),
+            'attributes' => $isCategoryAttributeScoped ? $scopedAttributes : $this->attributes->listAll(),
+            'isCategoryAttributeScoped' => $isCategoryAttributeScoped,
             'relatedProducts' => $relatedProducts,
             'relatedCandidates' => $this->products->listRelatedCandidates($productId, $linkedIds),
             'lockedUnitIds' => $this->products->listLockedUnitIdsForProduct($productId),

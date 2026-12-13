@@ -14,6 +14,29 @@ interface AttributeCatalog
      */
     public function listAll(): array;
 
+    /**
+     * Attributes scoped to a category (inheriting from nearest configured ancestor category).
+     * When neither the category nor its ancestors have configured attributes, returns all attributes
+     * if `$fallbackToAll` is true, or an empty list if false.
+     *
+     * @return list<AttributeData>
+     */
+    public function listForCategory(int $categoryId, bool $fallbackToAll = true): array;
+
+    /**
+     * Attribute IDs directly configured on this category (without parent inheritance).
+     *
+     * @return list<int>
+     */
+    public function listDirectAttributeIdsForCategory(int $categoryId): array;
+
+    /**
+     * Replace the direct attribute assignments for a category.
+     *
+     * @param  list<int>  $attributeIds
+     */
+    public function syncCategoryAttributes(int $categoryId, array $attributeIds, ?int $actorAdminId = null, ?string $actorName = null): void;
+
     public function find(int $attributeId): ?AttributeData;
 
     /**

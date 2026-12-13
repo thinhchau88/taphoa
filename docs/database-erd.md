@@ -905,6 +905,12 @@ erDiagram
         bigint product_id FK
         datetime created_at
     }
+    category_attributes {
+        bigint category_id PK, FK
+        bigint attribute_id PK, FK
+        int sort_order
+        datetime created_at
+    }
     products ||--o{ product_relations : "product_id"
     products ||--o{ product_relations : "related_product_id"
     products ||--o{ product_discounts : "product_id"
@@ -914,8 +920,10 @@ erDiagram
     admins |o--o{ product_discounts : "updated_by_admin_id"
     customers ||--o{ wishlists : "customer_id"
     products ||--o{ wishlists : "product_id"
+    categories ||--o{ category_attributes : "category_id"
+    attributes ||--o{ category_attributes : "attribute_id"
 ```
 
-Referenced from other diagrams: `admins`, `customers`, `product_variant_units`, `product_variants`, `products`.
+Referenced from other diagrams: `admins`, `attributes`, `categories`, `customers`, `product_variant_units`, `product_variants`, `products`.
 
 
