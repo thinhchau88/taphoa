@@ -28,6 +28,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $posted_by_admin_id
  * @property CarbonInterface|null $posted_at
  * @property-read Collection<int, GoodsReceiptItem> $items
+ * @property-read Collection<int, GoodsReceiptImage> $images
+ * @property-read int|null $items_count
+ * @property-read int|null $images_count
  */
 class GoodsReceipt extends Model
 {
@@ -75,5 +78,15 @@ class GoodsReceipt extends Model
     public function items(): HasMany
     {
         return $this->hasMany(GoodsReceiptItem::class, 'goods_receipt_id')->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<GoodsReceiptImage, $this>
+     */
+    public function images(): HasMany
+    {
+        return $this->hasMany(GoodsReceiptImage::class, 'goods_receipt_id')
+            ->orderBy('sort_order')
+            ->orderBy('id');
     }
 }

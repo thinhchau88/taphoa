@@ -37,6 +37,14 @@ Route::middleware(['auth:admin', 'active.account'])->group(function (): void {
         ->middleware('permission:inventory.receipt.post')
         ->name('goods-receipts.store');
 
+    Route::get('goods-receipts/{receiptId}', [GoodsReceiptController::class, 'show'])
+        ->middleware('permission:inventory.view')
+        ->name('goods-receipts.show');
+
+    Route::post('goods-receipts/{receiptId}/images', [GoodsReceiptController::class, 'storeImages'])
+        ->middleware('permission:inventory.receipt.create')
+        ->name('goods-receipts.images.store');
+
     Route::get('stock-adjustments', [StockAdjustmentController::class, 'index'])
         ->middleware('permission:inventory.view')
         ->name('stock-adjustments.index');

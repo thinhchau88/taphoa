@@ -45,13 +45,18 @@ final class CategoryController extends Controller
         $actor = Auth::guard('admin')->user();
         $data = $request->validated();
 
+        $mediaDisk = (string) config('filesystems.media_disk', 'public');
         $imagePath = $request->hasFile('image')
-            ? $request->file('image')->store('categories', 'public') ?: null
+            ? $request->file('image')->store('categories', $mediaDisk) ?: null
+            : null;
+        $bannerPath = $request->hasFile('banner')
+            ? $request->file('banner')->store('categories/banners', $mediaDisk) ?: null
             : null;
 
         $created = $this->categories->create([
             ...$data,
             'image_path' => $imagePath,
+            'banner_path' => $bannerPath,
             'is_active' => $request->boolean('is_active', true),
             'is_featured' => $request->boolean('is_featured'),
         ], $actor->adminId(), $actor->adminName());
@@ -89,13 +94,20 @@ final class CategoryController extends Controller
         $actor = Auth::guard('admin')->user();
         $data = $request->validated();
 
+        $mediaDisk = (string) config('filesystems.media_disk', 'public');
         $imagePath = $request->hasFile('image')
-            ? $request->file('image')->store('categories', 'public') ?: null
+            ? $request->file('image')->store('categories', $mediaDisk) ?: null
+            : null;
+        $bannerPath = $request->hasFile('banner')
+            ? $request->file('banner')->store('categories/banners', $mediaDisk) ?: null
             : null;
 
         $this->categories->update($categoryId, [
             ...$data,
             'image_path' => $imagePath,
+            'banner_path' => $bannerPath,
+            'remove_image' => $request->boolean('remove_image'),
+            'remove_banner' => $request->boolean('remove_banner'),
             'is_active' => $request->boolean('is_active'),
             'is_featured' => $request->boolean('is_featured'),
         ], $actor->adminId(), $actor->adminName());

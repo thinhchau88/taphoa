@@ -12,6 +12,7 @@ use App\Shared\Audit\AuditLogger;
 use App\Shared\Exceptions\BusinessException;
 use Illuminate\Database\ConnectionInterface;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 final class CategoryService implements CategoryCatalog
@@ -146,8 +147,9 @@ final class CategoryService implements CategoryCatalog
                 'parent_id' => $parentId,
                 'name' => trim((string) $attributes['name']),
                 'slug' => $slug,
-                'description' => isset($attributes['description']) ? (string) $attributes['description'] : null,
-                'image_path' => isset($attributes['image_path']) ? (string) $attributes['image_path'] : null,
+                'description' => isset($attributes['description']) && trim((string) $attributes['description']) !== '' ? (string) $attributes['description'] : null,
+                'image_path' => isset($attributes['image_path']) && $attributes['image_path'] !== '' ? (string) $attributes['image_path'] : null,
+                'banner_path' => isset($attributes['banner_path']) && $attributes['banner_path'] !== '' ? (string) $attributes['banner_path'] : null,
                 'depth' => $depth,
                 'path' => $path,
                 'sort_order' => (int) ($attributes['sort_order'] ?? 0),
@@ -181,7 +183,10 @@ final class CategoryService implements CategoryCatalog
      */
     public function update(int $categoryId, array $attributes, ?int $actorAdminId = null, ?string $actorName = null): CategoryData
     {
-        $category = $this->db->transaction(function () use ($categoryId, $attributes, $actorAdminId, $actorName): Category {
+        /** @var list<string> $pathsToCleanup */
+        $pathsToCleanup = [];
+
+        $category = $this->db->transaction(function () use ($categoryId, $attributes, $actorAdminId, $actorName, &$pathsToCleanup): Category {
             $category = Category::query()->lockForUpdate()->findOrFail($categoryId);
             $parentId = isset($attributes['parent_id']) && $attributes['parent_id'] !== '' ? (int) $attributes['parent_id'] : null;
 
@@ -202,15 +207,55 @@ final class CategoryService implements CategoryCatalog
 
             $slug = $this->resolveSlug($attributes['slug'] ?? null, (string) $attributes['name'], $category->id);
 
-            $old = ['name' => $category->name, 'slug' => $category->slug, 'parent_id' => $category->parent_id];
+            $old = [
+                'name' => $category->name,
+                'slug' => $category->slug,
+                'parent_id' => $category->parent_id,
+                'image_path' => $category->image_path,
+                'banner_path' => $category->banner_path,
+            ];
 
             $category->parent_id = $parentId;
             $category->name = trim((string) $attributes['name']);
             $category->slug = $slug;
-            $category->description = isset($attributes['description']) ? (string) $attributes['description'] : null;
-            if (array_key_exists('image_path', $attributes) && $attributes['image_path'] !== null) {
-                $category->image_path = (string) $attributes['image_path'];
+            $category->description = isset($attributes['description']) && trim((string) $attributes['description']) !== ''
+                ? (string) $attributes['description']
+                : null;
+
+            $removeImage = (bool) ($attributes['remove_image'] ?? false);
+            $newImagePath = isset($attributes['image_path']) && $attributes['image_path'] !== ''
+                ? (string) $attributes['image_path']
+                : null;
+
+            if ($newImagePath !== null) {
+                if ($category->image_path !== null && $category->image_path !== $newImagePath) {
+                    $pathsToCleanup[] = $category->image_path;
+                }
+                $category->image_path = $newImagePath;
+            } elseif ($removeImage) {
+                if ($category->image_path !== null) {
+                    $pathsToCleanup[] = $category->image_path;
+                }
+                $category->image_path = null;
             }
+
+            $removeBanner = (bool) ($attributes['remove_banner'] ?? false);
+            $newBannerPath = isset($attributes['banner_path']) && $attributes['banner_path'] !== ''
+                ? (string) $attributes['banner_path']
+                : null;
+
+            if ($newBannerPath !== null) {
+                if ($category->banner_path !== null && $category->banner_path !== $newBannerPath) {
+                    $pathsToCleanup[] = $category->banner_path;
+                }
+                $category->banner_path = $newBannerPath;
+            } elseif ($removeBanner) {
+                if ($category->banner_path !== null) {
+                    $pathsToCleanup[] = $category->banner_path;
+                }
+                $category->banner_path = null;
+            }
+
             $category->depth = $newDepth;
             $category->path = $newPath;
             $category->sort_order = (int) ($attributes['sort_order'] ?? 0);
@@ -238,12 +283,22 @@ final class CategoryService implements CategoryCatalog
                 auditableType: 'CATEGORY',
                 auditableId: $category->id,
                 old: $old,
-                new: ['name' => $category->name, 'slug' => $category->slug, 'parent_id' => $parentId],
+                new: [
+                    'name' => $category->name,
+                    'slug' => $category->slug,
+                    'parent_id' => $parentId,
+                    'image_path' => $category->image_path,
+                    'banner_path' => $category->banner_path,
+                ],
                 actor: $this->actor($actorAdminId, $actorName),
             );
 
             return $category;
         });
+
+        foreach (array_unique($pathsToCleanup) as $oldPath) {
+            $this->deleteMediaIfUnreferenced($oldPath);
+        }
 
         Event::dispatch(new CategoryChanged($category->id, 'updated'));
         $category->load('parent:id,name');
@@ -331,7 +386,29 @@ final class CategoryService implements CategoryCatalog
             featuredSortOrder: $category->featured_sort_order,
             metaTitle: $category->meta_title,
             metaDescription: $category->meta_description,
+            bannerPath: $category->banner_path,
         );
+    }
+
+    private function deleteMediaIfUnreferenced(string $path): void
+    {
+        if ($path === '') {
+            return;
+        }
+
+        $stillReferenced = Category::withTrashed()
+            ->where(function ($query) use ($path): void {
+                $query->where('image_path', $path)
+                    ->orWhere('banner_path', $path);
+            })
+            ->exists();
+
+        if (! $stillReferenced) {
+            $disk = (string) config('filesystems.media_disk', 'public');
+            if (Storage::disk($disk)->exists($path)) {
+                Storage::disk($disk)->delete($path);
+            }
+        }
     }
 
     /**

@@ -15,6 +15,7 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 
 Route::get('/san-pham', [CatalogController::class, 'index'])->name('products.index');
 Route::get('/san-pham/{slug}', [CatalogController::class, 'show'])->name('products.show');
+Route::get('/danh-muc/{slug}', [CatalogController::class, 'category'])->name('categories.show');
 Route::get('/khuyen-mai', [CatalogController::class, 'promotions'])->name('promotions.index');
 
 Route::get('/gio-hang', [CartController::class, 'index'])->name('cart.index');

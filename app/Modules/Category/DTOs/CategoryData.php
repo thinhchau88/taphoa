@@ -22,5 +22,6 @@ final readonly class CategoryData
         public int $featuredSortOrder,
         public ?string $metaTitle,
         public ?string $metaDescription,
+        public ?string $bannerPath = null,
     ) {}
 }

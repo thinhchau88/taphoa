@@ -21,5 +21,10 @@ final readonly class GoodsReceiptData
         public ?CarbonInterface $receivedAt,
         public Money $totalAmount,
         public ?string $note,
+        public ?int $createdByAdminId = null,
+        public ?string $createdByAdminName = null,
+        public int $itemCount = 0,
+        public int $imageCount = 0,
+        public ?string $supplierInvoiceNo = null,
     ) {}
 }

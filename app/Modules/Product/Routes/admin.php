@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Modules\Product\Http\Controllers\Admin\AttributeController;
 use App\Modules\Product\Http\Controllers\Admin\ProductController;
+use App\Modules\Product\Http\Controllers\Admin\UnitController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth:admin', 'active.account'])->group(function (): void {
@@ -97,6 +98,23 @@ Route::middleware(['auth:admin', 'active.account'])->group(function (): void {
     Route::post('attributes', [AttributeController::class, 'store'])
         ->middleware('permission:products.create')
         ->name('attributes.store');
+
+    // Units of measure (Cái, Lon, Lốc 6, Thùng 12, Thùng 24, ...)
+    Route::get('units', [UnitController::class, 'index'])
+        ->middleware('permission:products.view')
+        ->name('units.index');
+
+    Route::post('units', [UnitController::class, 'store'])
+        ->middleware('permission:products.create')
+        ->name('units.store');
+
+    Route::put('units/{unitId}', [UnitController::class, 'update'])
+        ->middleware('permission:products.update')
+        ->name('units.update');
+
+    Route::delete('units/{unitId}', [UnitController::class, 'destroy'])
+        ->middleware('permission:products.update')
+        ->name('units.destroy');
 
     Route::post('attributes/{attributeId}/values', [AttributeController::class, 'addValue'])
         ->middleware('permission:products.update')

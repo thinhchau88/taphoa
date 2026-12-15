@@ -2,6 +2,33 @@
 
 Significant changes per phase. Newest first.
 
+## Goods Receipt Multi-Item Creation, Detail View & Multi-Photo Confirmation — Batch CG-2 (2026-12-14)
+
+### Added
+- **Goods Receipt Confirmation Photos (`Inventory` module):** added `GoodsReceiptImage` model, `GoodsReceipt::images()` relation, `GoodsReceiptItemData`, `GoodsReceiptImageData`, `GoodsReceiptDetailData`, and extended `GoodsReceiptPort` / `GoodsReceiptService` with `findReceiptDetail()` and append-only `attachImages()` (audited via `AuditLogger` action `goods_receipt.images_attached` without ever mutating stock or financial records).
+- **Admin Routes & Validation (`GoodsReceiptController`):** added `GET /admin/goods-receipts/{receiptId}` (`admin.goods-receipts.show`, `permission:inventory.view`) and `POST /admin/goods-receipts/{receiptId}/images` (`admin.goods-receipts.images.store`, `permission:inventory.receipt.create`); validated multi-photo uploads (max 10 images/request, max 5MB/image, `jpg,jpeg,png,webp`) stored on `config('filesystems.media_disk', 'public')` under `goods-receipts/{receipt_code}/`.
+- **Multi-Item Goods Receipt Creation UX (`resources/views/admin/inventory/receipts/create.blade.php`):** dynamic add/remove rows (min 1 row), per-row searchable product/SKU/variant/unit selector, batch code/MFG/EXP/qty/unit cost inputs, live line total & grand total summary, full `old('items')` restoration, PO prefill compatibility, and multi-photo upload (`images[]`) with live `DataTransfer` thumbnail previews & per-file removal.
+- **Rich Goods Receipt Detail & Index (`show.blade.php`, `index.blade.php`):** added staff name, item count, photo count, and detail link to `index.blade.php`; built `show.blade.php` displaying receipt metadata, receiving & posting staff names, timestamps (`display_timezone`), complete received item table, confirmation photo gallery with lightbox modal, and permission-guarded append-photo form.
+- **Tests & Report:** added `tests/Feature/Inventory/GoodsReceiptEnhancementTest.php` (2 tests, 55 assertions, verifying 32 SQL Reconciler invariants) and exported `docs/improvements/reports/batch-cg2-report.md`.
+
+### Database
+- Migration `2026_12_14_000970_create_goods_receipt_images_table` (total migrations: **38**; additive table `goods_receipt_images` with cascading FK to `goods_receipts.id`, nullable `ON DELETE SET NULL` FK to `admins.id`, and composite index `idx_goods_receipt_images_receipt_sort`). Zero changes to accounting/inventory tables.
+
+## Category Management & Storefront Category Pages — Batch CG-1 (2026-12-13)
+
+### Fixed
+- **Admin Category Index HTTP 500:** fixed `$category->sort_order` → `$category->sortOrder` on `CategoryData` in `resources/views/admin/category/index.blade.php` and added thumbnail preview, banner indicator badge, and storefront preview link (`/danh-muc/{slug}`) for active categories.
+- **Media Storage Disk Consistency:** updated `CategoryController::store()` and `update()` to store uploaded category thumbnails and banners on `config('filesystems.media_disk', 'public')` instead of hardcoded `'public'`.
+
+### Added
+- **Admin Category Media & Description:** extended `Category`, `CategoryData`, `CategoryService`, `StoreCategoryRequest`, `UpdateCategoryRequest`, and `resources/views/admin/category/form.blade.php` to support uploading, replacing, and removing **Thumbnail** (`image`) and **Banner** (`banner`) images (`jpg,jpeg,png,webp`, max 4MB) with live `FileReader` previews, description editing, and reference-safe storage cleanup (`Category::withTrashed()` check before deleting old files).
+- **Dedicated Storefront Category Page (`/danh-muc/{slug}`):** added `GET /danh-muc/{slug}` (`categories.show`) → `CatalogController::category()` and `resources/views/storefront/catalog/category.blade.php` rendering category banner (graceful plain header fallback when missing), description (hidden when empty), hierarchical breadcrumbs, active subcategory pills, category-scoped attribute/brand/price/sort filters, pagination, and `<x-storefront.product-card>` with real batched stock, active discounts, and wishlist state across the category and its descendants (`selfAndDescendantIds()`). Returns `404` for inactive or unknown categories.
+- **Homepage Category Thumbnails:** updated `resources/views/storefront/home.blade.php` and `resources/css/storefront/app.css` so featured category tiles display crisp `68×68` `object-fit: cover` thumbnails (with icon fallback) and link directly to `route('categories.show', $cat->slug)`.
+- **Tests & Report:** added `tests/Feature/Catalog/AdminCategoryTest.php` (3 tests) and `tests/Feature/Storefront/StorefrontCategoryPageTest.php` (3 tests); exported PM review report to `docs/improvements/reports/batch-cg1-report.md`.
+
+### Database
+- Migration `2026_12_13_000960_add_banner_path_to_categories_table` (total migrations: **37**; additive nullable `banner_path VARCHAR(255)` after `image_path`).
+
 ## Category-Scoped Attributes for Variant Generation & Storefront Filters (2026-12-13)
 
 ### Added

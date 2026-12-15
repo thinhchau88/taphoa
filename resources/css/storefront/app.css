@@ -269,12 +269,26 @@ select.field__control { appearance: none; background-image: linear-gradient(45de
 .banner-wide__sub { font-size: .95rem; color: rgba(255, 255, 255, .92); margin-bottom: 14px; }
 
 /* ---------- Category Strip & Promo Grid ---------- */
-.category-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-.category-tile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 16px 12px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); text-decoration: none; transition: border-color .15s ease, transform .15s ease; }
-.category-tile:hover { border-color: var(--color-primary); color: var(--color-primary); transform: translateY(-2px); text-decoration: none; }
-.category-tile__icon { width: 52px; height: 52px; border-radius: var(--radius-pill); background: var(--color-surface-tint); color: var(--color-primary); display: grid; place-items: center; font-size: 1.45rem; overflow: hidden; }
-.category-tile__icon img { width: 100%; height: 100%; object-fit: cover; }
+.category-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: 12px; }
+.category-tile { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 14px 12px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: var(--color-text); text-decoration: none; transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease; }
+.category-tile:hover { border-color: var(--color-primary); color: var(--color-primary); box-shadow: 0 6px 16px rgba(6, 76, 80, .08); transform: translateY(-2px); text-decoration: none; }
+.category-tile__icon { width: 68px; height: 68px; border-radius: var(--radius); border: 1px solid var(--color-border); background: var(--color-surface-tint); color: var(--color-primary); display: grid; place-items: center; font-size: 1.6rem; overflow: hidden; flex-shrink: 0; }
+.category-tile__icon img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .category-tile__name { font-size: .88rem; font-weight: 600; line-height: 1.3; }
+
+/* ---------- Storefront Category Page Hero ---------- */
+.category-hero { margin-bottom: 24px; border: 1px solid var(--color-border); border-radius: var(--radius); overflow: hidden; background: var(--color-surface); }
+.category-hero--plain { background: var(--color-surface-tint); }
+.category-hero__banner { width: 100%; aspect-ratio: 16 / 4; max-height: 320px; background: var(--color-surface-tint); overflow: hidden; }
+.category-hero__img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.category-hero__body { padding: 20px 24px; }
+.category-hero__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.category-hero__title { margin: 0; font-size: 1.65rem; font-weight: 700; color: var(--color-text); }
+.category-hero__desc { margin: 10px 0 0; max-width: 84ch; font-size: .95rem; line-height: 1.65; color: var(--color-text-muted); white-space: pre-line; }
+.category-subnav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.category-subnav__pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-text); font-size: .85rem; font-weight: 600; text-decoration: none; transition: border-color .15s ease, color .15s ease; }
+.category-subnav__pill:hover { border-color: var(--color-primary); color: var(--color-primary); text-decoration: none; }
+.category-subnav__thumb { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
 
 .promo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
 .promo-card { padding: 18px 20px; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface-tint); }
@@ -575,4 +589,7 @@ body.has-modal { overflow: hidden; }
     .banner-wide__content { padding: 20px; }
     .banner-wide__title { font-size: 1.2rem; }
     .category-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .category-hero__banner { aspect-ratio: 16 / 6; }
+    .category-hero__body { padding: 16px; }
+    .category-hero__title { font-size: 1.35rem; }
 }

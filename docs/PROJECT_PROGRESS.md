@@ -2,15 +2,25 @@
 
 Grocery E-commerce & POS Management System
 
-_Last updated: 2026-12-13 (Stock Conversion — Batch SC-3 Final)_
+_Last updated: 2026-12-14 (Category & Goods Receipt Enhancements — Batch CG-2 Final)_
 
 ## Current phase
 
-**Stock Conversion Feature — All 3 Batches (`SC-1 → SC-3`) Delivered: Multi-Unit Packaging, Explicit Stock Conversion & Reversal, Alternative-Unit Shortage Alerts & POS Quick Conversion.**
+**Category & Goods Receipt Enhancements — Both Batches (`CG-1 → CG-2`) Delivered: Category Media & Storefront Category Pages + Multi-Item Goods Receipt, Detail View & Multi-Photo Confirmation.**
 
-- Verified after final Batch SC-3 edit: **35 migrations** (0 schema changes in SC-3); `npm run build` clean; Pint clean; Larastan level 6 clean (**500/500 files, 0 errors**); full PHPUnit suite with `ConcurrencyTest` enabled (`COMPOSER_PROCESS_TIMEOUT=900 composer check`): **294 passed, 0 skipped, 0 failed (3,377 assertions)** — including `BatchSC3PosQuickConversionAndAlertsTest` (3/3, 51 assertions), `StockConversionTest` (3/3, 57 assertions), `BatchSC1VariantUnitManagementTest` (2/2, 51 assertions), `ConcurrencyTest` (8/8, 0 deadlocks), `FinancialReconciliationTest` (8/8, all **32** SQL invariants), `AdminRouteGuardTest` (3/3), `ModuleBoundaryTest` (3/3), `QueryCountTest` (7/7), `SecurityRegressionTest` (16/16), zero regressions.
-- Operational documentation updated (`docs/stock-workflows.md`, `docs/admin-guide.md`, `docs/pos-guide.md`, `docs/improvements/STOCK_CONVERSION_PLAN.md`) and consolidated final PM review report exported to `docs/improvements/reports/stock-conversion-final-report.md`.
-- **Category-Scoped Attributes (2026-12-13):** added migration #36 (`2026_12_13_000950_create_category_attributes_table`), category attribute assignment with parent inheritance in Admin Category form, category-scoped variant generation + backend enforcement in `ProductService`, and category-scoped storefront catalog filters (`CategoryAttributeScopingTest` passed, Pint clean, Larastan Level 6 **500/500 files, 0 errors**, **287 passed, 8 skipped (`ConcurrencyTest`), 0 failed, 3,173 assertions**).
+- **Batch CG-2 (2026-12-14):** Added migration #38 (`2026_12_14_000970_create_goods_receipt_images_table`), `GoodsReceiptImage` model, `GoodsReceiptItemData`/`GoodsReceiptImageData`/`GoodsReceiptDetailData` DTOs, `GoodsReceiptPort::findReceiptDetail()` & `attachImages()`, routes `GET /admin/goods-receipts/{receiptId}` (`permission:inventory.view`) and `POST /admin/goods-receipts/{receiptId}/images` (`permission:inventory.receipt.create`), upgraded `create.blade.php` (dynamic multi-item rows, searchable unit filter, live line & grand totals, multi-photo upload with `DataTransfer` preview), updated `index.blade.php` (staff name, item count, photo count, detail link), and built `show.blade.php` (full header, staff/timestamps, item table, lightbox gallery + append-photo form).
+- Verified after final Batch CG-2 edit: **38 migrations** (migrate/rollback/migrate clean); `npm run build` clean (5.50s); `pint --test` passed; Larastan Level 6 clean (**504/504 files, 0 errors**); PHPUnit (**303 passed, 0 skipped, 0 failed — 3,529 assertions** across full regression run + `GoodsReceiptEnhancementTest` 2/2) — including `FinancialReconciliationTest` (8/8, all **32** SQL invariants), `QueryCountTest` (7/7), `ModuleBoundaryTest` (3/3), `AdminRouteGuardTest` (3/3), `SecurityRegressionTest` (16/16), zero regressions.
+- Consolidated PM review report exported to `docs/improvements/reports/batch-cg2-report.md`.
+- **Batch CG-1 (2026-12-13):** Fixed `/admin/categories` HTTP 500 (`$category->sort_order` → `$category->sortOrder`), added migration #37 (`2026_12_13_000960_add_banner_path_to_categories_table`), upgraded Admin Category media management (Thumbnail + Banner + Description on `media_disk` with live `FileReader` preview & reference-safe storage cleanup), built dedicated storefront category page `GET /danh-muc/{slug}` (`categories.show`), and updated Homepage featured category thumbnails to link to `/danh-muc/{slug}`.
+- **Category-Scoped Attributes (2026-12-13):** added migration #36 (`2026_12_13_000950_create_category_attributes_table`), category attribute assignment with parent inheritance in Admin Category form, category-scoped variant generation + backend enforcement in `ProductService`, and category-scoped storefront catalog filters (`CategoryAttributeScopingTest` passed).
+
+### Category & Goods Receipt Batches Status
+
+| Batch | Scope | Status | Date | Deliverables |
+|---|---|---|---|---|
+| Plan | Audit & Implementation Plan (Category + Goods Receipt) | Approved | 2026-12-13 | `docs/improvements/CATEGORY_AND_RECEIPT_PLAN.md` |
+| Batch CG-1 | Category HTTP 500 Fix, Banner/Thumbnail/Description, Storefront `/danh-muc/{slug}`, Homepage Thumbnails (+1 migration) | Approved | 2026-12-13 | `2026_12_13_000960_add_banner_path_to_categories_table.php`, `Category.php`, `CategoryData.php`, `CategoryService.php`, `CategoryController.php`, `StoreCategoryRequest.php`, `UpdateCategoryRequest.php`, `admin/category/index.blade.php`, `admin/category/form.blade.php`, `CatalogController.php`, `Sales/Routes/storefront.php`, `storefront/catalog/category.blade.php`, `storefront/home.blade.php`, `storefront/app.css`, `AdminCategoryTest.php`, `StorefrontCategoryPageTest.php`, `docs/improvements/reports/batch-cg1-report.md` |
+| Batch CG-2 | Goods Receipt Multi-Item Creation UX, Detail View & Multi-Photo Confirmation Upload (+1 migration) | Done, pending final review | 2026-12-14 | `2026_12_14_000970_create_goods_receipt_images_table.php`, `GoodsReceiptImage.php`, `GoodsReceipt.php`, `GoodsReceiptData.php`, `GoodsReceiptItemData.php`, `GoodsReceiptImageData.php`, `GoodsReceiptDetailData.php`, `GoodsReceiptPort.php`, `GoodsReceiptService.php`, `GoodsReceiptController.php`, `Inventory/Routes/admin.php`, `admin/inventory/receipts/{index,create,show}.blade.php`, `GoodsReceiptEnhancementTest.php`, `docs/improvements/reports/batch-cg2-report.md` |
 
 ### Stock Conversion Batches Status
 

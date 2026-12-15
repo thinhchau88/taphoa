@@ -11,5 +11,6 @@ final readonly class UnitData
         public string $code,
         public string $name,
         public string $symbol,
+        public int $usageCount = 0,
     ) {}
 }

@@ -12,6 +12,7 @@ use App\Modules\Supplier\Contracts\SupplierDirectory;
 use App\Shared\Contracts\AuthorizableAdmin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\View\View;
 
@@ -61,6 +62,10 @@ final class GoodsReceiptController extends Controller
             'items.*.manufactured_on' => ['nullable', 'date'],
             'items.*.expires_on' => ['nullable', 'date'],
             'items.*.purchase_order_item_id' => ['nullable', 'integer', 'exists:purchase_order_items,id'],
+            'images' => ['nullable', 'array', 'max:10'],
+            'images.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'image_captions' => ['nullable', 'array'],
+            'image_captions.*' => ['nullable', 'string', 'max:255'],
         ]);
 
         /** @var list<array{variant_unit_id: int, quantity: int, unit_cost: int|string, batch_code?: string|null, manufactured_on?: string|null, expires_on?: string|null, purchase_order_item_id?: int|null}> $items */
@@ -84,7 +89,98 @@ final class GoodsReceiptController extends Controller
             actorName: $actor->adminName(),
         );
 
+        $uploadedFiles = $request->file('images', []);
+        if (is_array($uploadedFiles) && $uploadedFiles !== []) {
+            $captions = is_array($data['image_captions'] ?? null) ? $data['image_captions'] : [];
+            $storedImages = $this->storeUploadedImages($uploadedFiles, $receipt->code, $captions);
+            if ($storedImages !== []) {
+                $this->receipts->attachImages($receipt->id, $storedImages, $actor->adminId(), $actor->adminName());
+            }
+        }
+
         return redirect()->route('admin.goods-receipts.index')
             ->with('success', "Đã ghi sổ phiếu nhập kho {$receipt->code}.");
+    }
+
+    public function show(int $receiptId): View
+    {
+        $receipt = $this->receipts->findReceiptDetail($receiptId);
+        abort_if($receipt === null, 404);
+
+        return view('admin.inventory.receipts.show', [
+            'receipt' => $receipt,
+        ]);
+    }
+
+    public function storeImages(Request $request, int $receiptId): RedirectResponse
+    {
+        /** @var AuthorizableAdmin $actor */
+        $actor = Auth::guard('admin')->user();
+        $receipt = $this->receipts->findReceipt($receiptId);
+        abort_if($receipt === null, 404);
+
+        $data = $request->validate([
+            'images' => ['required', 'array', 'min:1', 'max:10'],
+            'images.*' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'caption' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $uploadedFiles = $request->file('images', []);
+        $sharedCaption = isset($data['caption']) && trim((string) $data['caption']) !== ''
+            ? trim((string) $data['caption'])
+            : null;
+
+        $captions = [];
+        if (is_array($uploadedFiles) && $sharedCaption !== null) {
+            foreach (array_keys($uploadedFiles) as $key) {
+                $captions[$key] = $sharedCaption;
+            }
+        }
+
+        $storedImages = is_array($uploadedFiles)
+            ? $this->storeUploadedImages($uploadedFiles, $receipt->code, $captions)
+            : [];
+
+        if ($storedImages !== []) {
+            $this->receipts->attachImages($receipt->id, $storedImages, $actor->adminId(), $actor->adminName());
+        }
+
+        return redirect()->route('admin.goods-receipts.show', $receipt->id)
+            ->with('success', 'Đã tải lên '.count($storedImages).' ảnh xác nhận nhập kho.');
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $files
+     * @param  array<array-key, mixed>  $captions
+     * @return list<array{path: string, original_name: ?string, caption: ?string}>
+     */
+    private function storeUploadedImages(array $files, string $receiptCode, array $captions = []): array
+    {
+        $mediaDisk = (string) config('filesystems.media_disk', 'public');
+        $directory = 'goods-receipts/'.$receiptCode;
+        $stored = [];
+
+        foreach ($files as $idx => $file) {
+            if (! $file instanceof UploadedFile || ! $file->isValid()) {
+                continue;
+            }
+
+            $path = $file->store($directory, $mediaDisk);
+            if (! is_string($path) || $path === '') {
+                continue;
+            }
+
+            $caption = isset($captions[$idx]) && is_string($captions[$idx]) && trim($captions[$idx]) !== ''
+                ? trim($captions[$idx])
+                : null;
+
+            $stored[] = [
+                'path' => $path,
+                'original_name' => $file->getClientOriginalName() ?: null,
+                'caption' => $caption,
+            ];
+        }
+
+        return $stored;
     }
 }

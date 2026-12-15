@@ -144,7 +144,7 @@
             </div>
             <div class="category-strip">
                 @foreach ($featuredCategories as $cat)
-                    <a href="{{ route('products.index', ['category_id' => $cat->id]) }}" class="category-tile">
+                    <a href="{{ route('categories.show', $cat->slug) }}" class="category-tile">
                         <span class="category-tile__icon" aria-hidden="true">
                             @if ($cat->imagePath)
                                 <img src="{{ Storage::disk(config('filesystems.media_disk', 'public'))->url($cat->imagePath) }}" alt="{{ $cat->name }}" loading="lazy" decoding="async">

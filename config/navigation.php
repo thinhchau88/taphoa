@@ -39,6 +39,7 @@ return [
                 ['label' => 'Thương hiệu', 'icon' => 'ti ti-tag', 'route' => 'admin.brands.index', 'permission' => 'brand.view'],
                 ['label' => 'Sản phẩm', 'icon' => 'ti ti-package', 'route' => 'admin.products.index', 'permission' => 'products.view'],
                 ['label' => 'Thuộc tính', 'icon' => 'ti ti-list-details', 'route' => 'admin.attributes.index', 'permission' => 'products.view'],
+                ['label' => 'Đơn vị tính', 'icon' => 'ti ti-ruler-2', 'route' => 'admin.units.index', 'permission' => 'products.view'],
             ],
         ],
         [

@@ -8,8 +8,10 @@ use App\Modules\Brand\Contracts\BrandCatalog;
 use App\Modules\Category\Contracts\CategoryCatalog;
 use App\Modules\Product\Contracts\AttributeCatalog;
 use App\Modules\Product\Contracts\ProductCatalog;
+use App\Modules\Product\Contracts\UnitCatalog;
 use App\Modules\Product\Services\AttributeService;
 use App\Modules\Product\Services\ProductService;
+use App\Modules\Product\Services\UnitService;
 use App\Shared\Audit\AuditLogger;
 use App\Shared\Support\BusinessTime;
 use Illuminate\Support\ServiceProvider;
@@ -36,7 +38,15 @@ final class ProductServiceProvider extends ServiceProvider
             );
         });
 
+        $this->app->singleton(UnitService::class, function ($app): UnitService {
+            return new UnitService(
+                db: $app->make('db')->connection(),
+                audit: $app->make(AuditLogger::class),
+            );
+        });
+
         $this->app->alias(AttributeService::class, AttributeCatalog::class);
         $this->app->alias(ProductService::class, ProductCatalog::class);
+        $this->app->alias(UnitService::class, UnitCatalog::class);
     }
 }

@@ -244,6 +244,7 @@ final class ProductService implements ProductCatalog
     {
         $unit = ProductVariantUnit::query()
             ->with(['unit', 'variant.product'])
+            ->whereHas('variant', fn ($q) => $q->whereHas('product'))
             ->find($variantUnitId);
 
         if ($unit === null) {
@@ -258,6 +259,7 @@ final class ProductService implements ProductCatalog
         $barcodeRow = ProductBarcode::query()
             ->with(['variantUnit.unit', 'variantUnit.variant.product'])
             ->where('barcode', trim($barcode))
+            ->whereHas('variantUnit.variant', fn ($q) => $q->whereHas('product'))
             ->first();
 
         if ($barcodeRow === null) {
@@ -275,6 +277,7 @@ final class ProductService implements ProductCatalog
         return ProductVariantUnit::query()
             ->with(['unit', 'variant.product'])
             ->where('is_active', true)
+            ->whereHas('variant', fn ($q) => $q->whereHas('product'))
             ->orderBy('id')
             ->get()
             ->map(fn (ProductVariantUnit $unit): SellableUnitData => $this->toSellableUnitData($unit))

@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string $slug
  * @property string|null $description
  * @property string|null $image_path
+ * @property string|null $banner_path
  * @property int $depth
  * @property string $path
  * @property int $sort_order
@@ -48,6 +49,7 @@ class Category extends Model
         'slug',
         'description',
         'image_path',
+        'banner_path',
         'depth',
         'path',
         'sort_order',
