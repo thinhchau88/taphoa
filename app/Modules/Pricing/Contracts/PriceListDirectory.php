@@ -28,6 +28,14 @@ interface PriceListDirectory
     public function listCurrentItems(int $priceListId): array;
 
     /**
+     * Batched current (non-expired) price list items grouped by product_variant_unit_id across all price lists.
+     *
+     * @param  list<int>  $variantUnitIds
+     * @return array<int, list<PriceListItemData>>
+     */
+    public function listCurrentItemsForUnits(array $variantUnitIds): array;
+
+    /**
      * @return list<PriceListItemData>
      */
     public function listHistoryForUnit(int $priceListId, int $variantUnitId): array;

@@ -1,3 +1,7 @@
+@php
+    $mediaDisk = Storage::disk(config('filesystems.media_disk', 'public'));
+    $canUpdateProducts = auth('admin')->user()?->can('products.update') ?? false;
+@endphp
 <x-layouts.admin title="Sản phẩm" :breadcrumbs="[['label' => 'Hàng hóa'], ['label' => 'Sản phẩm']]">
     <x-slot:actions>
         @if (auth('admin')->user()?->can('products.create'))
@@ -47,16 +51,62 @@
                     <th>Sản phẩm</th>
                     <th>Danh mục / Thương hiệu</th>
                     <th>Biến thể</th>
+                    <th>Tồn kho</th>
                     <th>Trạng thái</th>
                     <th class="text-end">Thao tác</th>
                 </tr>
             </thead>
             <tbody>
                 @forelse ($products as $product)
+                    @php
+                        $primaryImagePath = $product->primaryImagePath();
+                        $stockLines = [];
+                        $totalOnHand = 0;
+                        $totalReserved = 0;
+                        foreach ($product->variants as $variant) {
+                            $variantPrefix = count($product->variants) > 1 && $variant->name ? $variant->name.' · ' : '';
+                            foreach ($variant->units as $unit) {
+                                $st = $stocksByUnit[$unit->id] ?? null;
+                                $onHand = $st?->onHandQuantity ?? 0;
+                                $reserved = $st?->reservedQuantity ?? 0;
+                                $totalOnHand += $onHand;
+                                $totalReserved += $reserved;
+                                if ($onHand > 0 || $reserved > 0) {
+                                    $stockLines[] = [
+                                        'label' => $variantPrefix.$unit->unitName,
+                                        'onHand' => $onHand,
+                                        'reserved' => $reserved,
+                                    ];
+                                }
+                            }
+                        }
+                    @endphp
                     <tr>
                         <td>
-                            <div class="fw-semibold">{{ $product->name }}</div>
-                            <div class="text-secondary small"><code>{{ $product->slug }}</code></div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="avatar avatar-sm rounded border bg-light flex-shrink-0 overflow-hidden" style="width: 40px; height: 40px;">
+                                    @if ($primaryImagePath)
+                                        <img
+                                            src="{{ $mediaDisk->url($primaryImagePath) }}"
+                                            alt="{{ $product->name }}"
+                                            style="width: 100%; height: 100%; object-fit: cover;"
+                                            loading="lazy"
+                                        >
+                                    @else
+                                        <i class="ti ti-package text-secondary"></i>
+                                    @endif
+                                </span>
+                                <div class="min-w-0">
+                                    @if ($canUpdateProducts)
+                                        <a href="{{ route('admin.products.edit', $product->id) }}" class="fw-semibold text-reset text-decoration-none d-block text-truncate" style="max-width: 280px;">
+                                            {{ $product->name }}
+                                        </a>
+                                    @else
+                                        <div class="fw-semibold text-truncate" style="max-width: 280px;">{{ $product->name }}</div>
+                                    @endif
+                                    <div class="text-secondary small"><code>{{ $product->slug }}</code></div>
+                                </div>
+                            </div>
                         </td>
                         <td>
                             <div>{{ $product->categoryName }}</div>
@@ -71,6 +121,25 @@
                             @endif
                         </td>
                         <td>
+                            @if ($stockLines === [])
+                                <span class="badge bg-secondary-lt">Hết hàng (0)</span>
+                            @else
+                                <div class="d-flex flex-wrap gap-1">
+                                    @foreach (array_slice($stockLines, 0, 4) as $line)
+                                        <span class="badge bg-teal-lt">
+                                            {{ $line['label'] }}: {{ number_format($line['onHand']) }}
+                                        </span>
+                                    @endforeach
+                                    @if (count($stockLines) > 4)
+                                        <span class="badge bg-azure-lt">+{{ count($stockLines) - 4 }} ĐV khác</span>
+                                    @endif
+                                </div>
+                                @if ($totalReserved > 0)
+                                    <div class="small text-warning mt-1">Giữ chỗ: {{ number_format($totalReserved) }}</div>
+                                @endif
+                            @endif
+                        </td>
+                        <td>
                             <span class="badge {{ $product->status->value === 'ACTIVE' ? 'bg-green-lt' : 'bg-secondary-lt' }}">
                                 {{ $product->status->label() }}
                             </span>
@@ -78,14 +147,14 @@
                                 <span class="badge bg-yellow-lt">Nổi bật</span>
                             @endif
                         </td>
-                        <td class="text-end">
-                            @if (auth('admin')->user()?->can('products.update'))
+                        <td class="text-end text-nowrap">
+                            @if ($canUpdateProducts)
                                 <x-admin.button :href="route('admin.products.edit', $product->id)" variant="outline" size="sm">Chi tiết / Biến thể</x-admin.button>
                             @endif
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="text-center text-secondary py-4">Chưa có sản phẩm nào.</td></tr>
+                    <tr><td colspan="6" class="text-center text-secondary py-4">Chưa có sản phẩm nào.</td></tr>
                 @endforelse
             </tbody>
         </x-admin.table>

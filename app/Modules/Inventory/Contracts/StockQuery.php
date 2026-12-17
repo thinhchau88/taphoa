@@ -50,6 +50,14 @@ interface StockQuery
     public function listStocks(): array;
 
     /**
+     * Batched stock summary lookup keyed by product_variant_unit_id in the default warehouse (1 SQL query).
+     *
+     * @param  list<int>  $variantUnitIds
+     * @return array<int, StockAvailabilityData>
+     */
+    public function stockSummaryByUnits(array $variantUnitIds): array;
+
+    /**
      * @return list<BatchBalanceData>
      */
     public function listBatchBalances(?int $variantUnitId = null): array;
@@ -57,7 +65,13 @@ interface StockQuery
     /**
      * @return list<InventoryTransactionData>
      */
-    public function listTransactions(?int $variantUnitId = null, int $limit = 100): array;
+    public function listTransactions(
+        ?int $variantUnitId = null,
+        int $limit = 100,
+        ?string $search = null,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+    ): array;
 
     /**
      * @return list<StockAvailabilityData>

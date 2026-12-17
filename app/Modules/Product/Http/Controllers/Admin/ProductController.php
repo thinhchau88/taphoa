@@ -7,6 +7,8 @@ namespace App\Modules\Product\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Modules\Brand\Contracts\BrandCatalog;
 use App\Modules\Category\Contracts\CategoryCatalog;
+use App\Modules\Inventory\Contracts\StockQuery;
+use App\Modules\Pricing\Contracts\PriceListDirectory;
 use App\Modules\Product\Contracts\AttributeCatalog;
 use App\Modules\Product\Contracts\ProductCatalog;
 use App\Modules\Product\Http\Requests\StoreProductRequest;
@@ -19,6 +21,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 final class ProductController extends Controller
@@ -28,6 +32,8 @@ final class ProductController extends Controller
         private readonly CategoryCatalog $categories,
         private readonly BrandCatalog $brands,
         private readonly AttributeCatalog $attributes,
+        private readonly StockQuery $stocks,
+        private readonly PriceListDirectory $priceLists,
     ) {}
 
     public function index(Request $request): View
@@ -39,8 +45,20 @@ final class ProductController extends Controller
             'status' => $request->string('status')->toString(),
         ];
 
+        $productsPage = $this->products->paginateAdmin($filters, 20);
+
+        $allUnitIds = [];
+        foreach ($productsPage->items() as $product) {
+            foreach ($product->variants as $variant) {
+                foreach ($variant->units as $unit) {
+                    $allUnitIds[] = $unit->id;
+                }
+            }
+        }
+
         return view('admin.product.index', [
-            'products' => $this->products->paginateAdmin($filters, 20),
+            'products' => $productsPage,
+            'stocksByUnit' => $this->stocks->stockSummaryByUnits($allUnitIds),
             'categories' => $this->categories->listAll(),
             'brands' => $this->brands->listAll(),
             'filters' => $filters,
@@ -59,6 +77,8 @@ final class ProductController extends Controller
             'relatedProducts' => [],
             'relatedCandidates' => [],
             'lockedUnitIds' => [],
+            'activePriceLists' => [],
+            'currentPricesByUnit' => [],
         ]);
     }
 
@@ -91,6 +111,20 @@ final class ProductController extends Controller
         $scopedAttributes = $this->attributes->listForCategory($product->categoryId, fallbackToAll: false);
         $isCategoryAttributeScoped = $scopedAttributes !== [];
 
+        $canViewPricing = Auth::guard('admin')->user()?->can('pricing.view') ?? false;
+        $activePriceLists = [];
+        $currentPricesByUnit = [];
+        if ($canViewPricing) {
+            $unitIds = [];
+            foreach ($product->variants as $variant) {
+                foreach ($variant->units as $unit) {
+                    $unitIds[] = $unit->id;
+                }
+            }
+            $activePriceLists = $this->priceLists->listActive();
+            $currentPricesByUnit = $this->priceLists->listCurrentItemsForUnits($unitIds);
+        }
+
         return view('admin.product.form', [
             'product' => $product,
             'categories' => $this->categories->listActive(),
@@ -101,6 +135,8 @@ final class ProductController extends Controller
             'relatedProducts' => $relatedProducts,
             'relatedCandidates' => $this->products->listRelatedCandidates($productId, $linkedIds),
             'lockedUnitIds' => $this->products->listLockedUnitIdsForProduct($productId),
+            'activePriceLists' => $activePriceLists,
+            'currentPricesByUnit' => $currentPricesByUnit,
         ]);
     }
 
@@ -328,6 +364,29 @@ final class ProductController extends Controller
 
     public function addRelatedProduct(Request $request, int $productId): RedirectResponse
     {
+        /** @var AuthorizableAdmin $actor */
+        $actor = Auth::guard('admin')->user();
+
+        if ($request->has('related_product_ids')) {
+            $data = $request->validate([
+                'related_product_ids' => ['required', 'array', 'min:1'],
+                'related_product_ids.*' => ['required', 'integer', 'min:1'],
+            ], [
+                'related_product_ids.required' => 'Vui lòng chọn ít nhất một sản phẩm liên quan.',
+                'related_product_ids.min' => 'Vui lòng chọn ít nhất một sản phẩm liên quan.',
+            ]);
+
+            /** @var list<int> $ids */
+            $ids = array_values(array_map('intval', $data['related_product_ids']));
+            $added = $this->products->addRelatedProducts($productId, $ids, $actor->adminId(), $actor->adminName());
+
+            $message = $added > 0
+                ? "Đã thêm {$added} sản phẩm liên quan."
+                : 'Các sản phẩm được chọn đã có trong danh sách sản phẩm liên quan.';
+
+            return redirect()->route('admin.products.edit', $productId)->with('success', $message);
+        }
+
         $data = $request->validate([
             'related_product_id' => ['required', 'integer', 'min:1'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
@@ -340,6 +399,50 @@ final class ProductController extends Controller
         );
 
         return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã thêm sản phẩm liên quan.');
+    }
+
+    public function quickSetPrice(Request $request, int $productId): RedirectResponse
+    {
+        $product = $this->products->find($productId);
+        abort_if($product === null, 404);
+
+        /** @var AuthorizableAdmin $actor */
+        $actor = Auth::guard('admin')->user();
+        $data = $request->validate([
+            'price_list_id' => ['required', 'integer', Rule::exists('price_lists', 'id')],
+            'product_variant_unit_id' => ['required', 'integer', Rule::exists('product_variant_units', 'id')],
+            'min_quantity' => ['nullable', 'integer', 'min:1'],
+            'price' => ['required', 'integer', 'min:0'],
+            'change_reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $ownedUnitIds = [];
+        foreach ($product->variants as $variant) {
+            foreach ($variant->units as $unit) {
+                $ownedUnitIds[] = $unit->id;
+            }
+        }
+
+        $targetUnitId = (int) $data['product_variant_unit_id'];
+        if (! in_array($targetUnitId, $ownedUnitIds, true)) {
+            throw ValidationException::withMessages([
+                'product_variant_unit_id' => 'Đơn vị bán được chọn không thuộc sản phẩm này.',
+            ]);
+        }
+
+        $this->priceLists->setPrice(
+            priceListId: (int) $data['price_list_id'],
+            variantUnitId: $targetUnitId,
+            minQuantity: (int) ($data['min_quantity'] ?? 1),
+            priceAmount: (int) $data['price'],
+            reason: isset($data['change_reason']) && trim((string) $data['change_reason']) !== ''
+                ? trim((string) $data['change_reason'])
+                : 'Cập nhật nhanh từ trang chi tiết sản phẩm',
+            actorAdminId: $actor->adminId(),
+            actorName: $actor->adminName(),
+        );
+
+        return redirect()->route('admin.products.edit', $productId)->with('success', 'Đã cập nhật giá bán cho sản phẩm.');
     }
 
     public function reorderRelatedProducts(Request $request, int $productId): RedirectResponse

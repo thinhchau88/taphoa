@@ -280,25 +280,57 @@
             @endif
 
             <hr class="my-3">
-            <form method="post" action="{{ route('admin.products.related.store', $product->id) }}" class="row g-2 align-items-end">
-                @csrf
-                <div class="col-md-7">
-                    <label class="form-label" for="related_product_id">Thêm sản phẩm liên quan</label>
-                    <select name="related_product_id" id="related_product_id" class="form-select" required>
-                        <option value="">— Chọn sản phẩm —</option>
-                        @foreach ($relatedCandidates as $cand)
-                            <option value="{{ $cand['id'] }}">#{{ $cand['id'] }} — {{ $cand['name'] }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-md-2">
-                    <label class="form-label" for="related_sort_order">Thứ tự</label>
-                    <input type="number" name="sort_order" id="related_sort_order" class="form-control" min="0" placeholder="Tự động">
-                </div>
-                <div class="col-md-3">
-                    <x-admin.button type="submit" variant="primary" class="w-100">Thêm gợi ý</x-admin.button>
-                </div>
-            </form>
+            @if (count($relatedCandidates) === 0)
+                <p class="text-secondary small mb-0">Tất cả sản phẩm khác đang hoạt động đã nằm trong danh sách sản phẩm liên quan.</p>
+            @else
+                <form method="post" action="{{ route('admin.products.related.store', $product->id) }}" id="bulk-related-form">
+                    @csrf
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <label class="form-label mb-0 fw-semibold" for="related-candidate-search">
+                            Thêm nhiều sản phẩm liên quan cùng lúc
+                        </label>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-azure-lt" id="related-selected-count">Đã chọn: 0</span>
+                            <button type="button" class="btn btn-sm btn-ghost-secondary" id="related-select-visible">Chọn đang hiển thị</button>
+                            <button type="button" class="btn btn-sm btn-ghost-secondary" id="related-clear-all">Bỏ chọn</button>
+                        </div>
+                    </div>
+
+                    <input
+                        type="search"
+                        id="related-candidate-search"
+                        class="form-control form-control-sm mb-2"
+                        placeholder="Lọc nhanh theo tên hoặc mã sản phẩm..."
+                        autocomplete="off"
+                    >
+
+                    @error('related_product_ids')
+                        <div class="text-danger small mb-2">{{ $message }}</div>
+                    @enderror
+
+                    <div class="border rounded p-2 mb-2" style="max-height: 220px; overflow-y: auto;" id="related-candidates-list">
+                        <div class="row g-1">
+                            @foreach ($relatedCandidates as $cand)
+                                <div class="col-md-6 js-related-candidate-item" data-search="{{ mb_strtolower('#'.$cand['id'].' '.$cand['name']) }}">
+                                    <label class="form-check border rounded px-2 py-1 m-0 d-flex align-items-center gap-2 bg-white">
+                                        <input
+                                            type="checkbox"
+                                            class="form-check-input m-0 js-related-checkbox"
+                                            name="related_product_ids[]"
+                                            value="{{ $cand['id'] }}"
+                                        >
+                                        <span class="form-check-label small text-truncate" title="{{ $cand['name'] }}">
+                                            <span class="text-secondary">#{{ $cand['id'] }}</span> — {{ $cand['name'] }}
+                                        </span>
+                                    </label>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+
+                    <x-admin.button type="submit" variant="primary" size="sm" icon="ti-plus">Thêm các sản phẩm đã chọn</x-admin.button>
+                </form>
+            @endif
         </x-admin.card>
 
         <x-admin.card title="Biến thể sản phẩm ({{ count($product->variants) }})" class="mt-3">
@@ -574,6 +606,120 @@
                 </div>
             @endforeach
         </x-admin.card>
+
+        @if (auth('admin')->user()?->can('pricing.view'))
+            @php
+                $priceListMap = collect($activePriceLists)->keyBy('id');
+                $canManagePricing = auth('admin')->user()?->can('pricing.manage') ?? false;
+            @endphp
+            <x-admin.card title="Thiết lập giá bán nhanh" class="mt-3">
+                <p class="text-secondary small mb-3">
+                    Xem và cập nhật nhanh giá bán hiện hành cho từng biến thể / đơn vị của sản phẩm này trên các bảng giá đang hoạt động. Mọi thay đổi đều lưu lịch sử giá và nhật ký kiểm toán.
+                </p>
+
+                <div class="table-responsive mb-3">
+                    <table class="table table-sm table-vcenter">
+                        <thead>
+                            <tr>
+                                <th>Biến thể / Đơn vị</th>
+                                <th>SKU</th>
+                                @foreach ($activePriceLists as $pl)
+                                    <th>
+                                        <a href="{{ route('admin.price-lists.edit', $pl->id) }}" class="text-reset text-decoration-none">
+                                            {{ $pl->name }} <span class="text-secondary small">({{ $pl->code }})</span>
+                                        </a>
+                                    </th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($product->variants as $variant)
+                                @foreach ($variant->units as $u)
+                                    @php
+                                        $unitItems = $currentPricesByUnit[$u->id] ?? [];
+                                        $byList = [];
+                                        foreach ($unitItems as $pli) {
+                                            $byList[$pli->priceListId][] = $pli;
+                                        }
+                                    @endphp
+                                    <tr>
+                                        <td>
+                                            <span class="fw-semibold">{{ $variant->name ?: 'Mặc định' }}</span>
+                                            <span class="text-secondary">· {{ $u->unitName }}</span>
+                                            @if ($u->conversionFactor > 1)
+                                                <span class="badge bg-azure-lt ms-1">×{{ $u->conversionFactor }}</span>
+                                            @endif
+                                        </td>
+                                        <td><code>{{ $u->sku ?: $variant->sku }}</code></td>
+                                        @foreach ($activePriceLists as $pl)
+                                            <td>
+                                                @php $tiers = $byList[$pl->id] ?? []; @endphp
+                                                @if ($tiers === [])
+                                                    <span class="text-secondary small">Chưa đặt giá</span>
+                                                @else
+                                                    @foreach ($tiers as $tier)
+                                                        <div class="small">
+                                                            <strong class="text-primary">@money($tier->price)</strong>
+                                                            @if ($tier->minQuantity > 1)
+                                                                <span class="text-secondary">(SL ≥ {{ $tier->minQuantity }})</span>
+                                                            @endif
+                                                        </div>
+                                                    @endforeach
+                                                @endif
+                                            </td>
+                                        @endforeach
+                                    </tr>
+                                @endforeach
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                @if ($canManagePricing && count($activePriceLists) > 0)
+                    <hr class="my-3">
+                    <form method="post" action="{{ route('admin.products.quick-price', $product->id) }}" class="row g-2 align-items-end">
+                        @csrf
+                        <div class="col-md-3">
+                            <label class="form-label required small mb-1" for="quick-price-list">Bảng giá</label>
+                            <select name="price_list_id" id="quick-price-list" class="form-select form-select-sm" required>
+                                @foreach ($activePriceLists as $pl)
+                                    <option value="{{ $pl->id }}" @selected((int) old('price_list_id') === $pl->id)>
+                                        {{ $pl->name }} ({{ $pl->code }})
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label required small mb-1" for="quick-price-unit">Biến thể / Đơn vị bán</label>
+                            <select name="product_variant_unit_id" id="quick-price-unit" class="form-select form-select-sm" required>
+                                @foreach ($product->variants as $variant)
+                                    @foreach ($variant->units as $u)
+                                        <option value="{{ $u->id }}" @selected((int) old('product_variant_unit_id') === $u->id)>
+                                            {{ $variant->name ?: 'Mặc định' }} — {{ $u->unitName }} [{{ $u->sku ?: $variant->sku }}]
+                                        </option>
+                                    @endforeach
+                                @endforeach
+                            </select>
+                        </div>
+                        <div class="col-md-1">
+                            <label class="form-label small mb-1" for="quick-price-min-qty">Từ SL</label>
+                            <input type="number" name="min_quantity" id="quick-price-min-qty" class="form-control form-control-sm" value="{{ old('min_quantity', 1) }}" min="1" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label required small mb-1" for="quick-price-amount">Đơn giá (VND)</label>
+                            <input type="number" name="price" id="quick-price-amount" class="form-control form-control-sm" value="{{ old('price') }}" min="0" required placeholder="VD: 15000">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1" for="quick-price-reason">Lý do (tùy chọn)</label>
+                            <input type="text" name="change_reason" id="quick-price-reason" class="form-control form-control-sm" value="{{ old('change_reason') }}" maxlength="255" placeholder="Cập nhật giá">
+                        </div>
+                        <div class="col-md-1">
+                            <button type="submit" class="btn btn-sm btn-primary w-100">Lưu giá</button>
+                        </div>
+                    </form>
+                @endif
+            </x-admin.card>
+        @endif
     @endif
 
     @push('scripts')
@@ -616,6 +762,47 @@
                         };
                         reader.readAsDataURL(file);
                     });
+                });
+
+                // Bulk Related Products filter & selection counter
+                var relSearch = document.getElementById('related-candidate-search');
+                var relItems = Array.from(document.querySelectorAll('.js-related-candidate-item'));
+                var relCheckboxes = Array.from(document.querySelectorAll('.js-related-checkbox'));
+                var relCountBadge = document.getElementById('related-selected-count');
+
+                function updateRelatedCount() {
+                    if (!relCountBadge) return;
+                    var count = relCheckboxes.filter(function (cb) { return cb.checked; }).length;
+                    relCountBadge.textContent = 'Đã chọn: ' + count;
+                }
+
+                if (relSearch) {
+                    relSearch.addEventListener('input', function () {
+                        var kw = relSearch.value.trim().toLowerCase();
+                        relItems.forEach(function (item) {
+                            var hay = item.getAttribute('data-search') || '';
+                            item.classList.toggle('d-none', kw !== '' && hay.indexOf(kw) === -1);
+                        });
+                    });
+                }
+
+                relCheckboxes.forEach(function (cb) {
+                    cb.addEventListener('change', updateRelatedCount);
+                });
+
+                document.getElementById('related-select-visible')?.addEventListener('click', function () {
+                    relItems.forEach(function (item) {
+                        if (!item.classList.contains('d-none')) {
+                            var cb = item.querySelector('.js-related-checkbox');
+                            if (cb) cb.checked = true;
+                        }
+                    });
+                    updateRelatedCount();
+                });
+
+                document.getElementById('related-clear-all')?.addEventListener('click', function () {
+                    relCheckboxes.forEach(function (cb) { cb.checked = false; });
+                    updateRelatedCount();
                 });
             });
         </script>

@@ -2,17 +2,25 @@
 
 Grocery E-commerce & POS Management System
 
-_Last updated: 2026-12-14 (Category & Goods Receipt Enhancements — Batch CG-2 Final)_
+_Last updated: 2026-12-16 (Admin & Customer Account UX Improvements — Batch UX-2 Final)_
 
 ## Current phase
 
-**Category & Goods Receipt Enhancements — Both Batches (`CG-1 → CG-2`) Delivered: Category Media & Storefront Category Pages + Multi-Item Goods Receipt, Detail View & Multi-Photo Confirmation.**
+**Admin & Customer Account UX Improvements — Both Batches (`UX-1 → UX-2`) Delivered (0 migrations, maintained at 38 migrations).**
 
-- **Batch CG-2 (2026-12-14):** Added migration #38 (`2026_12_14_000970_create_goods_receipt_images_table`), `GoodsReceiptImage` model, `GoodsReceiptItemData`/`GoodsReceiptImageData`/`GoodsReceiptDetailData` DTOs, `GoodsReceiptPort::findReceiptDetail()` & `attachImages()`, routes `GET /admin/goods-receipts/{receiptId}` (`permission:inventory.view`) and `POST /admin/goods-receipts/{receiptId}/images` (`permission:inventory.receipt.create`), upgraded `create.blade.php` (dynamic multi-item rows, searchable unit filter, live line & grand totals, multi-photo upload with `DataTransfer` preview), updated `index.blade.php` (staff name, item count, photo count, detail link), and built `show.blade.php` (full header, staff/timestamps, item table, lightbox gallery + append-photo form).
-- Verified after final Batch CG-2 edit: **38 migrations** (migrate/rollback/migrate clean); `npm run build` clean (5.50s); `pint --test` passed; Larastan Level 6 clean (**504/504 files, 0 errors**); PHPUnit (**303 passed, 0 skipped, 0 failed — 3,529 assertions** across full regression run + `GoodsReceiptEnhancementTest` 2/2) — including `FinancialReconciliationTest` (8/8, all **32** SQL invariants), `QueryCountTest` (7/7), `ModuleBoundaryTest` (3/3), `AdminRouteGuardTest` (3/3), `SecurityRegressionTest` (16/16), zero regressions.
-- Consolidated PM review report exported to `docs/improvements/reports/batch-cg2-report.md`.
-- **Batch CG-1 (2026-12-13):** Fixed `/admin/categories` HTTP 500 (`$category->sort_order` → `$category->sortOrder`), added migration #37 (`2026_12_13_000960_add_banner_path_to_categories_table`), upgraded Admin Category media management (Thumbnail + Banner + Description on `media_disk` with live `FileReader` preview & reference-safe storage cleanup), built dedicated storefront category page `GET /danh-muc/{slug}` (`categories.show`), and updated Homepage featured category thumbnails to link to `/danh-muc/{slug}`.
-- **Category-Scoped Attributes (2026-12-13):** added migration #36 (`2026_12_13_000950_create_category_attributes_table`), category attribute assignment with parent inheritance in Admin Category form, category-scoped variant generation + backend enforcement in `ProductService`, and category-scoped storefront catalog filters (`CategoryAttributeScopingTest` passed).
+- **Batch UX-2 (2026-12-16):** Zero migrations (maintained at **38**). Extended `StockQuery::listTransactions()` & `InventoryQueryService::listTransactions()` with SQL product-name/SKU search and local-date range filtering (`BusinessTime::utcRangeForDates()`); upgraded `/admin/inventory/transactions` with filter bar and permission-aware clickable links (`GOODS_RECEIPT`, `ORDER`, `STOCK_CONVERSION`, `STOCK_ADJUSTMENT`); created reusable sticky `<x-storefront.account-layout>` applied consistently across `/account`, `/account/orders`, `/account/orders/{id}`, `/account/password`, and logged-in `/yeu-thich`; added color-coded status badge CSS classes & `<x-storefront.status-badge>` across Order History, Order Detail, and Order Tracking.
+- Verified after final Batch UX-2 edit: **38 migrations** (0 schema changes); `npm run build` clean (2.62s); `pint --test` passed; Larastan Level 6 clean (**507/507 files, 0 errors**); PHPUnit (**312 passed, 0 skipped, 0 failed** across full regression run + `InventoryHistoryAndAccountUxTest` 2/2) — including `QueryCountTest` (7/7), `ModuleBoundaryTest` (3/3), `AdminRouteGuardTest` (3/3), `FinancialReconciliationTest` (8/8, all **32** SQL invariants), `SecurityRegressionTest` (16/16), zero regressions.
+- Consolidated PM review report exported to `docs/improvements/reports/batch-ux2-report.md`.
+- **Batch UX-1 (2026-12-16):** Approved. Product list thumbnail/link/batched stock column, bulk related products, searchable pricing combobox, and quick price setup on product detail.
+- **Category & Goods Receipt Enhancements (`CG-1 → CG-2`, 2026-12-13/14):** Both batches delivered & pushed (`72fa41b`), plus Admin Unit Management (`/admin/units`) and soft-deleted variant fix in `ProductService`.
+
+### Admin & Customer Account UX Batches Status
+
+| Batch | Scope | Status | Date | Deliverables |
+|---|---|---|---|---|
+| Plan | Audit & Implementation Plan (0 migrations) | Approved | 2026-12-16 | `docs/improvements/ADMIN_AND_ACCOUNT_UX_PLAN.md` |
+| Batch UX-1 | Product List Thumbnail/Link/Stock Column, Bulk Related Products, Searchable Pricing Combobox, Quick Price Setup | Approved | 2026-12-16 | `StockQuery.php`, `InventoryQueryService.php`, `PriceListDirectory.php`, `PricingService.php`, `ProductCatalog.php`, `ProductService.php`, `ProductController.php`, `Product/Routes/admin.php`, `admin/product/{index,form}.blade.php`, `admin/pricing/items.blade.php`, `AdminProductAndPricingUxTest.php`, `docs/improvements/reports/batch-ux1-report.md` |
+| Batch UX-2 | Inventory History Search & Clickable Reference Links, Sticky Customer Account Sidebar, Color-Coded Order Status Badges | Done, pending final review | 2026-12-16 | `StockQuery.php`, `InventoryQueryService.php`, `InventoryController.php`, `admin/inventory/transactions.blade.php`, `components/storefront/{account-layout,status-badge}.blade.php`, `storefront/account/{index,orders,order-show,password}.blade.php`, `storefront/wishlist/{index,_content}.blade.php`, `storefront/orders/track.blade.php`, `storefront/app.css`, `InventoryHistoryAndAccountUxTest.php`, `docs/improvements/reports/batch-ux2-report.md` |
 
 ### Category & Goods Receipt Batches Status
 

@@ -39,11 +39,25 @@ final class InventoryController extends Controller
     public function transactions(Request $request): View
     {
         $unitId = $request->filled('variant_unit_id') ? $request->integer('variant_unit_id') : null;
+        $search = $request->string('q')->trim()->toString();
+        $dateFrom = $request->string('date_from')->trim()->toString();
+        $dateTo = $request->string('date_to')->trim()->toString();
 
         return view('admin.inventory.transactions', [
-            'transactions' => $this->stocks->listTransactions($unitId, 150),
+            'transactions' => $this->stocks->listTransactions(
+                variantUnitId: $unitId,
+                limit: 150,
+                search: $search !== '' ? $search : null,
+                dateFrom: $dateFrom !== '' ? $dateFrom : null,
+                dateTo: $dateTo !== '' ? $dateTo : null,
+            ),
             'sellableUnits' => $this->products->listAllSellableUnits(),
             'selectedUnitId' => $unitId,
+            'filters' => [
+                'q' => $search,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
+            ],
         ]);
     }
 

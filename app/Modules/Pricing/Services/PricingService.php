@@ -167,6 +167,42 @@ final class PricingService implements PriceListDirectory, PriceResolver
     }
 
     /**
+     * @param  list<int>  $variantUnitIds
+     * @return array<int, list<PriceListItemData>>
+     */
+    public function listCurrentItemsForUnits(array $variantUnitIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map('intval', $variantUnitIds),
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $now = $this->time->now();
+
+        $rows = PriceListItem::query()
+            ->whereIn('product_variant_unit_id', $ids)
+            ->where(function ($q) use ($now): void {
+                $q->whereNull('ends_at')->orWhere('ends_at', '>', $now);
+            })
+            ->orderBy('price_list_id')
+            ->orderBy('min_quantity')
+            ->orderByDesc('starts_at')
+            ->get();
+
+        /** @var array<int, list<PriceListItemData>> $grouped */
+        $grouped = [];
+        foreach ($rows as $row) {
+            $grouped[$row->product_variant_unit_id][] = $this->toItemData($row);
+        }
+
+        return $grouped;
+    }
+
+    /**
      * @return list<PriceListItemData>
      */
     public function listHistoryForUnit(int $priceListId, int $variantUnitId): array

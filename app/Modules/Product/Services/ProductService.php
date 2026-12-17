@@ -710,6 +710,76 @@ final class ProductService implements ProductCatalog
         });
     }
 
+    /**
+     * @param  list<int>  $relatedProductIds
+     */
+    public function addRelatedProducts(int $productId, array $relatedProductIds, ?int $actorAdminId = null, ?string $actorName = null): int
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map('intval', $relatedProductIds),
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($ids === []) {
+            return 0;
+        }
+
+        if (in_array($productId, $ids, true)) {
+            throw new BusinessException('Không thể gắn sản phẩm làm sản phẩm liên quan của chính nó.', 'product.related_self_forbidden');
+        }
+
+        return $this->db->transaction(function () use ($productId, $ids, $actorAdminId, $actorName): int {
+            Product::query()->lockForUpdate()->findOrFail($productId);
+
+            $existingTargetIds = Product::query()
+                ->whereIn('id', $ids)
+                ->pluck('id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            $missing = array_values(array_diff($ids, $existingTargetIds));
+            if ($missing !== []) {
+                throw new BusinessException('Một hoặc nhiều sản phẩm liên quan không tồn tại hoặc đã bị xóa.', 'product.related_not_found');
+            }
+
+            $alreadyLinked = ProductRelation::query()
+                ->where('product_id', $productId)
+                ->whereIn('related_product_id', $ids)
+                ->pluck('related_product_id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            $toInsert = array_values(array_diff($ids, $alreadyLinked));
+            if ($toInsert === []) {
+                return 0;
+            }
+
+            $nextSort = (int) ProductRelation::query()->where('product_id', $productId)->max('sort_order');
+            $now = $this->time->now();
+
+            foreach ($toInsert as $relId) {
+                $nextSort++;
+                ProductRelation::query()->create([
+                    'product_id' => $productId,
+                    'related_product_id' => $relId,
+                    'sort_order' => $nextSort,
+                    'created_at' => $now,
+                ]);
+            }
+
+            $this->audit->record(
+                module: 'Product',
+                action: 'product.related_added',
+                auditableType: 'PRODUCT',
+                auditableId: $productId,
+                new: ['related_product_ids' => $toInsert, 'added_count' => count($toInsert)],
+                actor: $this->actor($actorAdminId, $actorName),
+            );
+
+            return count($toInsert);
+        });
+    }
+
     public function removeRelatedProduct(int $productId, int $relatedProductId): void
     {
         ProductRelation::query()

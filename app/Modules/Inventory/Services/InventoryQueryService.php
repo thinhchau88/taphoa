@@ -16,6 +16,9 @@ use App\Modules\Inventory\Models\InventoryStock;
 use App\Modules\Inventory\Models\InventoryTransaction;
 use App\Shared\Money\Money;
 use App\Shared\Support\BusinessTime;
+use App\Shared\Support\TextFolder;
+use Illuminate\Support\Facades\DB;
+use Throwable;
 
 final class InventoryQueryService implements StockQuery
 {
@@ -226,6 +229,37 @@ final class InventoryQueryService implements StockQuery
     }
 
     /**
+     * @param  list<int>  $variantUnitIds
+     * @return array<int, StockAvailabilityData>
+     */
+    public function stockSummaryByUnits(array $variantUnitIds): array
+    {
+        $ids = array_values(array_unique(array_filter(
+            array_map('intval', $variantUnitIds),
+            static fn (int $id): bool => $id > 0,
+        )));
+
+        if ($ids === []) {
+            return [];
+        }
+
+        $warehouseId = $this->warehouses->defaultWarehouseId();
+
+        /** @var array<int, StockAvailabilityData> $map */
+        $map = [];
+        $stocks = InventoryStock::query()
+            ->where('warehouse_id', $warehouseId)
+            ->whereIn('product_variant_unit_id', $ids)
+            ->get();
+
+        foreach ($stocks as $stock) {
+            $map[$stock->product_variant_unit_id] = $this->toAvailabilityData($stock);
+        }
+
+        return $map;
+    }
+
+    /**
      * @return list<BatchBalanceData>
      */
     public function listBatchBalances(?int $variantUnitId = null): array
@@ -251,8 +285,13 @@ final class InventoryQueryService implements StockQuery
     /**
      * @return list<InventoryTransactionData>
      */
-    public function listTransactions(?int $variantUnitId = null, int $limit = 100): array
-    {
+    public function listTransactions(
+        ?int $variantUnitId = null,
+        int $limit = 100,
+        ?string $search = null,
+        ?string $dateFrom = null,
+        ?string $dateTo = null,
+    ): array {
         $warehouseId = $this->warehouses->defaultWarehouseId();
 
         $query = InventoryTransaction::query()
@@ -262,6 +301,55 @@ final class InventoryQueryService implements StockQuery
 
         if ($variantUnitId !== null) {
             $query->where('product_variant_unit_id', $variantUnitId);
+        }
+
+        $trimmedSearch = $search !== null ? trim($search) : '';
+        if ($trimmedSearch !== '') {
+            $folded = TextFolder::fold($trimmedSearch);
+            $matchingUnitIds = DB::table('product_variant_units as pvu')
+                ->join('product_variants as pv', 'pv.id', '=', 'pvu.product_variant_id')
+                ->join('products as p', 'p.id', '=', 'pv.product_id')
+                ->where(function ($sub) use ($trimmedSearch, $folded): void {
+                    $sub->where('p.name', 'like', "%{$trimmedSearch}%")
+                        ->orWhere('p.search_name', 'like', "%{$folded}%")
+                        ->orWhere('pv.sku', 'like', "%{$trimmedSearch}%")
+                        ->orWhere('pvu.sku', 'like', "%{$trimmedSearch}%");
+                })
+                ->pluck('pvu.id')
+                ->map(static fn ($id): int => (int) $id)
+                ->all();
+
+            if ($matchingUnitIds === []) {
+                return [];
+            }
+
+            $query->whereIn('product_variant_unit_id', $matchingUnitIds);
+        }
+
+        $trimmedFrom = $dateFrom !== null ? trim($dateFrom) : '';
+        $trimmedTo = $dateTo !== null ? trim($dateTo) : '';
+
+        if ($trimmedFrom !== '' && $trimmedTo !== '') {
+            try {
+                [$startUtc, $endUtc] = $this->time->utcRangeForDates($trimmedFrom, $trimmedTo);
+                $query->where('occurred_at', '>=', $startUtc)->where('occurred_at', '<', $endUtc);
+            } catch (Throwable) {
+                // Ignore malformed date filter gracefully
+            }
+        } elseif ($trimmedFrom !== '') {
+            try {
+                [$startUtc] = $this->time->utcRangeForDates($trimmedFrom);
+                $query->where('occurred_at', '>=', $startUtc);
+            } catch (Throwable) {
+                // Ignore malformed date filter gracefully
+            }
+        } elseif ($trimmedTo !== '') {
+            try {
+                [, $endUtc] = $this->time->utcRangeForDates($trimmedTo);
+                $query->where('occurred_at', '<', $endUtc);
+            } catch (Throwable) {
+                // Ignore malformed date filter gracefully
+            }
         }
 
         return $query->get()

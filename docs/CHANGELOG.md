@@ -2,6 +2,29 @@
 
 Significant changes per phase. Newest first.
 
+## Admin Inventory History & Customer Account UX — Batch UX-2 (2026-12-16)
+
+### Added
+- **Inventory Transaction History Search & Clickable References (`/admin/inventory/transactions`):** extended `StockQuery::listTransactions()` and `InventoryQueryService::listTransactions()` with optional `search` (SQL product name / folded search name / SKU filter) and `dateFrom`/`dateTo` (converting shop local dates to UTC via `BusinessTime::utcRangeForDates()`); added filter bar in `resources/views/admin/inventory/transactions.blade.php` and permission-aware clickable links for `GOODS_RECEIPT` (`inventory.view`), `ORDER` (`order.view`), `STOCK_CONVERSION` (`inventory.convert`), and `STOCK_ADJUSTMENT` (`inventory.view`).
+- **Sticky Consistent Customer Account Sidebar (`/account*` & logged-in `/yeu-thich`):** created reusable `<x-storefront.account-layout>` (`position: sticky` on desktop, compact responsive nav on mobile) and applied it uniformly across `account/index`, `account/orders`, `account/order-show`, `account/password`, and authenticated `wishlist/index`.
+- **Color-Coded Order & Payment Status Badges:** added `.badge--warning`, `.badge--info`, `.badge--primary` tokens in `resources/css/storefront/app.css` and reusable `<x-storefront.status-badge>` component applied across Customer Order History, Order Detail (including payment transactions), and Public Order Tracking (including status timeline).
+- **Tests & Report:** added `tests/Feature/Inventory/InventoryHistoryAndAccountUxTest.php` (2 tests, 75 assertions) and exported `docs/improvements/reports/batch-ux2-report.md`.
+
+### Database
+- No migrations (maintained at **38** migrations; 0 schema changes).
+
+## Admin Product & Pricing UX — Batch UX-1 (2026-12-16)
+
+### Added
+- **Product List Thumbnail, Clickable Name & Batched Stock Column (`/admin/products`):** added `StockQuery::stockSummaryByUnits(array $variantUnitIds)` in `InventoryQueryService` (1 SQL query/page, zero N+1), injected `StockQuery` into `ProductController::index()`, and updated `resources/views/admin/product/index.blade.php` with `40×40` primary thumbnails (`media_disk` + `ti-package` fallback), clickable product names (when `products.update`), and a compact per-unit **Tồn kho** column (`Hết hàng (0)` badge & reserved stock indicator).
+- **Bulk Related Products (`/admin/products/{id}/edit`):** added `ProductCatalog::addRelatedProducts()` in `ProductService` (transactional, rejects self-reference, skips already-linked IDs, audits via `AuditLogger` `product.related_added`), kept `ProductController::addRelatedProduct()` backward-compatible with single `related_product_id`, and upgraded `resources/views/admin/product/form.blade.php` with instant candidate search + multi-select checkboxes + selected counter.
+- **Searchable Product Combobox on Pricing Setup (`/admin/price-lists/{id}`):** upgraded `resources/views/admin/pricing/items.blade.php` from a static `<select>` to a pure-JS searchable combobox filtering by product name, variant, unit, and SKU with keyboard navigation (`↑`/`↓`/`Enter`/`Esc`), clear button, and `old()` restoration.
+- **Quick Price Setup on Product Detail (`/admin/products/{id}/edit`):** added `PriceListDirectory::listCurrentItemsForUnits()` in `PricingService`, guarded route `POST /admin/products/{productId}/quick-price` (`permission:pricing.manage`), ownership check in `ProductController::quickSetPrice()`, and the **"Thiết lập giá bán nhanh"** card in `resources/views/admin/product/form.blade.php` (viewable with `pricing.view`, editable with `pricing.manage`).
+- **Tests & Report:** added `tests/Feature/Catalog/AdminProductAndPricingUxTest.php` (4 tests) and exported `docs/improvements/reports/batch-ux1-report.md`.
+
+### Database
+- No migrations (maintained at **38** migrations; 0 schema changes).
+
 ## Goods Receipt Multi-Item Creation, Detail View & Multi-Photo Confirmation — Batch CG-2 (2026-12-14)
 
 ### Added

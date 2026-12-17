@@ -90,6 +90,11 @@ Route::middleware(['auth:admin', 'active.account'])->group(function (): void {
         ->middleware('permission:products.update')
         ->name('products.related.destroy');
 
+    // Quick price setup from product detail/edit
+    Route::post('products/{productId}/quick-price', [ProductController::class, 'quickSetPrice'])
+        ->middleware('permission:pricing.manage')
+        ->name('products.quick-price');
+
     // Dynamic attributes
     Route::get('attributes', [AttributeController::class, 'index'])
         ->middleware('permission:products.view')

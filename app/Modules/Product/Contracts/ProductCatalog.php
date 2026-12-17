@@ -120,6 +120,13 @@ interface ProductCatalog
 
     public function addRelatedProduct(int $productId, int $relatedProductId, ?int $sortOrder = null): void;
 
+    /**
+     * Bulk-add directional related products in a single transaction (rejects self-reference, skips already linked).
+     *
+     * @param  list<int>  $relatedProductIds
+     */
+    public function addRelatedProducts(int $productId, array $relatedProductIds, ?int $actorAdminId = null, ?string $actorName = null): int;
+
     public function removeRelatedProduct(int $productId, int $relatedProductId): void;
 
     /**
